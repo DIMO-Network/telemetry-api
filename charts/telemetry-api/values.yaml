@@ -64,23 +64,6 @@ ports:
   - name: http
     containerPort: 8080
     protocol: TCP
-ingress:
-  enabled: true
-  className: nginx
-  annotations:
-    nginx.ingress.kubernetes.io/service-upstream: 'true'
-    nginx.ingress.kubernetes.io/auth-tls-secret: ingress/cf-origin-ca
-    nginx.ingress.kubernetes.io/auth-tls-verify-client: 'on'
-    nginx.ingress.kubernetes.io/enable-cors: 'true'
-    nginx.ingress.kubernetes.io/cors-allow-origin: '*'
-    nginx.ingress.kubernetes.io/cors-allow-credentials: 'false'
-    external-dns.alpha.kubernetes.io/hostname: telemetry-api.dev.dimo.zone
-  hosts:
-    - host: telemetry-api.dev.dimo.zone
-      paths:
-        - path: /
-          pathType: ImplementationSpecific
-  tls: []
 resources:
   limits:
     cpu: 250m
