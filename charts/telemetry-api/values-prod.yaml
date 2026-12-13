@@ -35,7 +35,7 @@ ingress:
     nginx.ingress.kubernetes.io/auth-tls-verify-client: 'on'
     nginx.ingress.kubernetes.io/enable-cors: 'true'
     nginx.ingress.kubernetes.io/cors-allow-origin: '*'
-    nginx.ingress.kubernetes.io/limit-rps: '50'
+    nginx.ingress.kubernetes.io/cors-allow-credentials: "false"
     external-dns.alpha.kubernetes.io/hostname: telemetry-api.dimo.zone
   hosts:
     - host: telemetry-api.dimo.zone
