@@ -103,3 +103,16 @@ serviceMonitor:
   path: /metrics
   port: mon-http
   interval: 30s
+
+# Public entry on the shared Gateway (templates/httproute.yaml); the Ingress stays until the switch.
+route:
+  enabled: true
+  hostnames:
+  - telemetry-api.dev.dimo.zone
+  paths:
+  - path: /
+    type: PathPrefix
+  cors:
+    allowOrigins:
+    - '*'
+    allowCredentials: false
