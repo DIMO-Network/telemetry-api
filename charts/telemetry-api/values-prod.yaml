@@ -31,6 +31,8 @@ ingress:
   enabled: true
   className: nginx
   annotations:
+    # Traefik sends to the Service cluster IP (as nginx did), so Linkerd balances and applies the Service retry annotations.
+    nginx.ingress.kubernetes.io/service-upstream: "true"
     nginx.ingress.kubernetes.io/auth-tls-secret: ingress/cf-origin-ca
     nginx.ingress.kubernetes.io/auth-tls-verify-client: 'on'
     nginx.ingress.kubernetes.io/enable-cors: 'true'
