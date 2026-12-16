@@ -87,7 +87,7 @@ func AllOfPrivilegeCheck(ctx context.Context, _ any, next graphql.Resolver, requ
 
 	for _, priv := range requiredPrivs {
 		if !slices.Contains(claim.Permissions, priv) {
-			return nil, newError("missing required privilege(s) %s", priv)
+			return nil, MissingPrivilegeError(priv)
 		}
 	}
 
@@ -128,4 +128,9 @@ func getArg[T any](ctx context.Context, name string) (T, error) {
 	}
 
 	return resp, nil
+}
+
+// MissingPrivilegeError is the error a field gets when the token lacks priv.
+func MissingPrivilegeError(priv string) error {
+	return newError("missing required privilege(s) %s", priv)
 }

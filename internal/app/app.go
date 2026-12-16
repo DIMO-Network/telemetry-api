@@ -214,6 +214,7 @@ func configureGQLExtensions(srv gqlExtensionTarget, dct *dtcmiddleware.DCT, quer
 	srv.Use(extension.Introspection{})
 	srv.Use(metrics.Tracer{})
 	srv.SetErrorPresenter(errorPresenter)
+	srv.Use(deniedFieldLogger{})
 	srv.Use(dct)
 	srv.Use(queryRecorder.QueryRecordingExtension{Recorder: queryRec})
 	if replayLogger != nil {
