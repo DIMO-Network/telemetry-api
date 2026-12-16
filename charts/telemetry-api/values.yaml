@@ -53,10 +53,12 @@ service:
       port: 8888
       targetPort: mon-http
       protocol: TCP
+      appProtocol: http
     http:
       port: 8080
       targetPort: http
       protocol: TCP
+      appProtocol: http
 ports:
   - name: mon-http
     containerPort: 8888
