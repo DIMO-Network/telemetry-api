@@ -49,7 +49,7 @@ func TestDeniedFieldsLoggedOncePerResponse(t *testing.T) {
 func TestDeniedFieldOutsideResponseIsLogged(t *testing.T) {
 	var logs bytes.Buffer
 	ctx := zerolog.New(&logs).WithContext(context.Background())
-	errorPresenter(ctx, gqlerror.WrapPath(ast.Path{ast.PathName("x")}, auth.MissingPrivilegeError("privilege:GetLocationHistory")))
+	_ = errorPresenter(ctx, gqlerror.WrapPath(ast.Path{ast.PathName("x")}, auth.MissingPrivilegeError("privilege:GetLocationHistory")))
 	require.Contains(t, logs.String(), "privilege:GetLocationHistory")
 }
 
