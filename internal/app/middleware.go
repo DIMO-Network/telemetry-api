@@ -40,6 +40,16 @@ func errorPresenter(ctx context.Context, err error) *gqlerror.Error {
 		}
 	}
 
+	// A field refused for missing privileges is the client's doing, and a query can
+	// ask for thousands of them: deniedFieldLogger logs them once per response.
+	var unauthorized auth.UnauthorizedError
+	if errors.As(err, &unauthorized) {
+		gqlErr := toGQLError(ctx, err)
+		if recordDeniedField(ctx, gqlErr.Message, gqlErr.Path.String()) {
+			return gqlErr
+		}
+	}
+
 	var gqlErr *gqlerror.Error
 	if errors.As(err, &gqlErr) {
 		code := errorhandler.ErrCode(gqlErr)
@@ -61,6 +71,15 @@ func errorPresenter(ctx context.Context, err error) *gqlerror.Error {
 		}
 	}
 	return errorhandler.ErrorPresenter(ctx, err)
+}
+
+// toGQLError returns err as a *gqlerror.Error, as errorhandler.ErrorPresenter does.
+func toGQLError(ctx context.Context, err error) *gqlerror.Error {
+	var gqlErr *gqlerror.Error
+	if errors.As(err, &gqlErr) {
+		return gqlErr
+	}
+	return gqlerror.WrapPath(graphql.GetPath(ctx), err)
 }
 
 // LoggerMiddleware adds the source IP to the logger.
