@@ -78,7 +78,7 @@ func New(settings config.Settings) (*App, error) {
 	}
 
 	cfg := graph.Config{Resolvers: resolver}
-	cfg.Directives.RequiresVehicleToken = auth.NewVehicleTokenCheck(settings.VehicleNFTAddress)
+	cfg.Directives.RequiresVehicleToken = auth.NewVehicleTokenCheck(settings.VehicleNFTAddress, settings.ChainID)
 	cfg.Directives.RequiresAllOfPrivileges = auth.AllOfPrivilegeCheck
 	cfg.Directives.RequiresOneOfPrivilege = auth.OneOfPrivilegeCheck
 	cfg.Directives.IsSignal = noOp
