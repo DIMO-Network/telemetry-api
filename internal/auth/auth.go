@@ -40,14 +40,16 @@ func newError(msg string, args ...any) error {
 	return UnauthorizedError{message: fmt.Sprintf(msg, args...)}
 }
 
-func NewVehicleTokenCheck(requiredAddr common.Address) func(context.Context, any, graphql.Resolver) (any, error) {
+// NewVehicleTokenCheck returns the @requiresVehicleToken directive: the token's asset must be
+// the queried vehicle, on the vehicle contract requiredAddr on chain requiredChainID.
+func NewVehicleTokenCheck(requiredAddr common.Address, requiredChainID uint64) func(context.Context, any, graphql.Resolver) (any, error) {
 	return func(ctx context.Context, _ any, next graphql.Resolver) (any, error) {
 		vehicleTokenID, err := getArg[int](ctx, tokenIdArg)
 		if err != nil {
 			return nil, UnauthorizedError{err: err}
 		}
 
-		if err := validateHeader(ctx, requiredAddr, vehicleTokenID); err != nil {
+		if err := validateHeader(ctx, requiredAddr, requiredChainID, vehicleTokenID); err != nil {
 			return nil, UnauthorizedError{err: err}
 		}
 
@@ -55,10 +57,14 @@ func NewVehicleTokenCheck(requiredAddr common.Address) func(context.Context, any
 	}
 }
 
-func validateHeader(ctx context.Context, requiredAddr common.Address, tokenID int) error {
+func validateHeader(ctx context.Context, requiredAddr common.Address, requiredChainID uint64, tokenID int) error {
 	claim, err := getTelemetryClaim(ctx)
 	if err != nil {
 		return err
+	}
+
+	if claim.AssetDID.ChainID != requiredChainID {
+		return newError("chain in claim is %d instead of the required %d", claim.AssetDID.ChainID, requiredChainID)
 	}
 
 	if claim.AssetDID.ContractAddress != requiredAddr {

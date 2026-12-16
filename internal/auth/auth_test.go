@@ -83,6 +83,21 @@ func TestRequiresVehicleTokenCheck(t *testing.T) {
 			},
 		},
 		{
+			// Same contract and token ID on another chain is another vehicle.
+			name: "wrong_chain",
+			args: map[string]any{
+				"tokenId": 123,
+			},
+			expectedError: true,
+			telemetryClaim: &TelemetryClaim{
+				AssetDID: cloudevent.ERC721DID{
+					ChainID:         137,
+					ContractAddress: vehicleNFTAddr,
+					TokenID:         big.NewInt(123),
+				},
+			},
+		},
+		{
 			name: "missing claim",
 			args: map[string]any{
 				"tokenId": 123,
@@ -92,7 +107,7 @@ func TestRequiresVehicleTokenCheck(t *testing.T) {
 		},
 	}
 
-	vehicleCheck := NewVehicleTokenCheck(vehicleNFTAddr)
+	vehicleCheck := NewVehicleTokenCheck(vehicleNFTAddr, 1)
 	for _, tc := range testCases {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
