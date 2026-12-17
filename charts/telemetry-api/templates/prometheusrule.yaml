@@ -1,0 +1,26 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "telemetry-api.fullname" . }}-alerts
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "telemetry-api.labels" . | nindent 4 }}
+spec:
+  groups:
+    - name: telemetry-api-rate-limit
+      rules:
+        - alert: TelemetryAPIRateLimited
+          expr: |
+            sum by (namespace) (increase(telemetry_requests_rate_limited_total{namespace="{{ .Release.Namespace }}"}[10m])) > 0
+          for: 5m
+          labels:
+            severity: warning
+            service: telemetry-api
+          annotations:
+            summary: 'telemetry-api is refusing requests with 429 in {{ "{{" }} $labels.namespace {{ "}}" }}'
+            description: >-
+              The per-subject rate limit refused about {{ "{{" }} $value | printf "%.0f" {{ "}}" }} requests on /query and
+              /mcp over the last 10 minutes (telemetry_requests_rate_limited_total, by endpoint). A client went over
+              its per-pod bucket: one developer license, or one app user and asset. If the traffic is legitimate,
+              raise SUBJECT_RATE_LIMIT_PER_SECOND / SUBJECT_RATE_LIMIT_BURST in the telemetry-api chart
+              (values.yaml for dev, values-prod.yaml for prod).
