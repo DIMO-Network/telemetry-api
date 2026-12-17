@@ -11,6 +11,7 @@ import (
 	"github.com/99designs/gqlgen/graphql/handler"
 	"github.com/99designs/gqlgen/graphql/handler/extension"
 	"github.com/99designs/gqlgen/graphql/handler/transport"
+	"github.com/DIMO-Network/server-garage/pkg/gql/errorhandler"
 	"github.com/DIMO-Network/server-garage/pkg/gql/metrics"
 	"github.com/DIMO-Network/server-garage/pkg/mcpserver"
 	"github.com/DIMO-Network/telemetry-api/internal/auth"
@@ -196,6 +197,19 @@ func newServer(es graphql.ExecutableSchema) *handler.Server {
 	return srv
 }
 
+// maskRawErrors keeps raw resolver and directive errors (ClickHouse, gRPC and
+// hostname text) away from callers: they reach the client as a coded
+// INTERNAL_SERVER_ERROR "internal server error", with the original error kept
+// in the gqlerror's Err for errorPresenter to log and to match on
+// (context.Canceled still maps to REQUEST_CANCELED). Coded gqlerrors pass as
+// they are; auth.UnauthorizedError, the directives' caller-facing refusal,
+// passes with its own message, coded UNAUTHORIZED.
+var maskRawErrors = errorhandler.MaskRawErrors{
+	PassThrough: []errorhandler.PassThroughFunc{
+		errorhandler.PassThroughAs[auth.UnauthorizedError](errorhandler.CodeUnauthorized),
+	},
+}
+
 // gqlExtensionTarget is satisfied by both *handler.Server and
 // *executor.Executor, letting the HTTP GraphQL server and the MCP executor
 // share one extension configuration.
@@ -206,13 +220,14 @@ type gqlExtensionTarget interface {
 
 // configureGQLExtensions applies the extension set shared by the HTTP GraphQL
 // server and the MCP executor: complexity limit, introspection, metrics,
-// error shaping, DCX credit tracking, and query recording. Keeping both paths
+// error masking and shaping, DCX credit tracking, and query recording. Keeping both paths
 // on one list means MCP tool calls are billed and limited exactly like
 // regular GraphQL requests.
 func configureGQLExtensions(srv gqlExtensionTarget, dct *dtcmiddleware.DCT, queryRec *queryRecorder.QueryRecorder, replayLogger *queryRecorder.ReplayLogger) {
 	srv.Use(extension.FixedComplexityLimit(100))
 	srv.Use(extension.Introspection{})
 	srv.Use(metrics.Tracer{})
+	srv.Use(maskRawErrors)
 	srv.SetErrorPresenter(errorPresenter)
 	srv.Use(deniedFieldLogger{})
 	srv.Use(dct)
