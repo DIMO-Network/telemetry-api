@@ -13,3 +13,7 @@ VINVC_DATA_VERSION: 'VINVCv0.0'
 IDENTITY_API_REQUEST_TIMEOUT_SECONDS: 5
 MAX_REQUEST_DURATION: 30s
 RECORDED_DEVELOPERS: ''
+# Per-pod limit per authenticated token subject (developer license), on /query and /mcp.
+# Empty = default (50/s, burst 150); SUBJECT_RATE_LIMIT_PER_SECOND 0 = off.
+SUBJECT_RATE_LIMIT_PER_SECOND: ''
+SUBJECT_RATE_LIMIT_BURST: ''
