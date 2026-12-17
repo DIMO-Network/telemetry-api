@@ -7,6 +7,7 @@ import (
 
 	"github.com/99designs/gqlgen/graphql"
 	"github.com/DIMO-Network/model-garage/pkg/vss"
+	"github.com/DIMO-Network/server-garage/pkg/gql/errorhandler"
 	"github.com/DIMO-Network/telemetry-api/internal/graph/model"
 )
 
@@ -15,7 +16,8 @@ func aggregationArgsFromContext(ctx context.Context, tokenID int, interval strin
 	// 1h 1s
 	intervalInt, err := getIntervalMicroseconds(interval)
 	if err != nil {
-		return nil, err
+		// The caller's own input: tell them, coded, rather than mask it.
+		return nil, errorhandler.NewBadRequestError(ctx, err)
 	}
 	aggArgs := model.AggregatedSignalArgs{
 		SignalArgs: model.SignalArgs{
