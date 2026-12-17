@@ -4,6 +4,10 @@ Values (route:): enabled, hostnames, paths [{path, type}] (default PathPrefix /)
 allowCredentials (default true; false with "*", and true with "*" is refused), allowMethods, allowHeaders, maxAge}, timeout (upstream response-header wait,
 default 60s from Traefik), dns {proxied (default true), ttl}, port / serviceName overrides.
 retry.attempts 2 = three tries on connection errors.
+rateLimit {average, burst, period (default 1s), inFlight}: per-client budget for this route, keyed on Cf-Connecting-Ip
+(only Cloudflare can connect; it sets that header). A Traefik Middleware (rateLimit, plus inFlightReq when inFlight is
+set) attached with an ExtensionRef filter; over budget gets 429 with Retry-After. Counted per Traefik pod (3), so the
+effective budget is up to 3x. The Middleware syncs first (wave -1): a filter pointing at a missing Middleware answers 500.
 */ -}}
 {{- with .Values.route }}
 {{- if .enabled }}
@@ -16,6 +20,30 @@ retry.attempts 2 = three tries on connection errors.
 {{- with .ttl }}
 {{- $_ := set $annotations "external-dns.alpha.kubernetes.io/ttl" (toString .) }}
 {{- end }}
+{{- end }}
+{{- with .rateLimit }}
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: {{ include (printf "%s.fullname" $chart) $ }}-ratelimit
+  labels:
+    {{- include (printf "%s.labels" $chart) $ | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  rateLimit:
+    average: {{ required "route.rateLimit.average" .average }}
+    burst: {{ .burst | default .average }}
+    period: {{ .period | default "1s" }}
+    sourceCriterion:
+      requestHeaderName: Cf-Connecting-Ip
+  {{- with .inFlight }}
+  inFlightReq:
+    amount: {{ . }}
+    sourceCriterion:
+      requestHeaderName: Cf-Connecting-Ip
+  {{- end }}
+---
 {{- end }}
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -41,6 +69,16 @@ spec:
             type: {{ .type }}
             value: {{ .path | quote }}
         {{- end }}
+      {{- if or .cors .rateLimit }}
+      filters:
+      {{- end }}
+      {{- if .rateLimit }}
+        - type: ExtensionRef
+          extensionRef:
+            group: traefik.io
+            kind: Middleware
+            name: {{ include (printf "%s.fullname" $chart) $ }}-ratelimit
+      {{- end }}
       {{- with .cors }}
       {{- $wildcard := has "*" .allowOrigins }}
       {{- if and $wildcard .allowCredentials }}
@@ -51,7 +89,6 @@ spec:
             "allowMethods" (.allowMethods | default (list "GET" "PUT" "POST" "DELETE" "PATCH" "OPTIONS"))
             "allowHeaders" (.allowHeaders | default (list "DNT" "Keep-Alive" "User-Agent" "X-Requested-With" "If-Modified-Since" "Cache-Control" "Content-Type" "Range" "Authorization"))
             "maxAge" (.maxAge | default 1728000) }}
-      filters:
         - type: CORS
           cors:
             {{- toYaml $cors | nindent 12 }}

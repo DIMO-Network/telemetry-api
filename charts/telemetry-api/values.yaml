@@ -99,3 +99,7 @@ route:
     allowOrigins:
       - '*'
     allowCredentials: false
+  # Per-client (Cf-Connecting-Ip) budget per Traefik pod; over it gets 429 + Retry-After (templates/httproute.yaml).
+  rateLimit:
+    average: 100
+    burst: 300
