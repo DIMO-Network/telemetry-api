@@ -2,7 +2,7 @@ replicaCount: 1
 image:
   repository: dimozone/telemetry-api
   pullPolicy: IfNotPresent
-  tag: 30967ec
+  tag: 851bda0
 imagePullSecrets: []
 nameOverride: ''
 fullnameOverride: ''
@@ -43,7 +43,6 @@ env:
   STORAGE_NODE_DEV_LICENSE: '0x52fD9Dc294066792785CcD85eFB9A0Bd48DE01E4'
   VIN_DATA_VERSION: vin/v1.0
   VINVC_DATA_VERSION: VINVCv1.0
-  # Per pod, per developer license (or per app-user asset); 0 = off.
   SUBJECT_RATE_LIMIT_PER_SECOND: '50'
   SUBJECT_RATE_LIMIT_BURST: '150'
 service:
