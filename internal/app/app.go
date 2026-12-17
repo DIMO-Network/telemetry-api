@@ -26,6 +26,7 @@ import (
 	"github.com/DIMO-Network/telemetry-api/internal/service/ch"
 	"github.com/DIMO-Network/telemetry-api/internal/service/credittracker"
 	"github.com/DIMO-Network/telemetry-api/internal/service/fetchapi"
+	"github.com/rs/zerolog"
 )
 
 // App is the main application for the telemetry API.
@@ -102,13 +103,26 @@ func New(settings config.Settings) (*App, error) {
 		return nil, fmt.Errorf("couldn't create request time limit middleware: %w", err)
 	}
 
+	rps, burst, err := settings.SubjectRateLimit()
+	if err != nil {
+		return nil, fmt.Errorf("invalid subject rate limit: %w", err)
+	}
+	if rps <= 0 {
+		zerolog.Ctx(context.Background()).Warn().Msg("SUBJECT_RATE_LIMIT_PER_SECOND=0: /query and /mcp have no per-subject rate limit")
+	} else {
+		zerolog.Ctx(context.Background()).Info().Float64("perSecond", rps).Int("burst", burst).Msg("Per-subject rate limit on /query and /mcp (per pod).")
+	}
+
 	serverHandler := PanicRecoveryMiddleware(
 		LoggerMiddleware(
 			limiter.AddRequestTimeout(
 				authMiddleware.CheckJWT(
-					authLoggerMiddleware(
-						dtcmiddleware.EstimateCostHeaderMiddleware(
-							auth.AddClaimHandler(server, settings.VehicleNFTAddress),
+					// After CheckJWT, so the subject it keys on is verified.
+					newSubjectRateLimit("query", rps, burst)(
+						authLoggerMiddleware(
+							dtcmiddleware.EstimateCostHeaderMiddleware(
+								auth.AddClaimHandler(server, settings.VehicleNFTAddress),
+							),
 						),
 					),
 				),
@@ -143,8 +157,11 @@ func New(settings config.Settings) (*App, error) {
 		LoggerMiddleware(
 			limiter.AddRequestTimeout(
 				authMiddleware.CheckJWT(
-					authLoggerMiddleware(
-						auth.AddClaimHandler(mcpHandler, settings.VehicleNFTAddress),
+					// Own buckets: /mcp is limited apart from /query.
+					newSubjectRateLimit("mcp", rps, burst)(
+						authLoggerMiddleware(
+							auth.AddClaimHandler(mcpHandler, settings.VehicleNFTAddress),
+						),
 					),
 				),
 			),

@@ -27,6 +27,9 @@ env:
   IDENTITY_API_REQUEST_TIMEOUT_SECONDS: 5
   DIMO_REGISTRY_CHAIN_ID: 137
   STORAGE_NODE_DEV_LICENSE: '0x49eAf63eD94FEf3d40692862Eee2C8dB416B1a5f'
+  # Per pod, per developer license (or per app-user asset); 0 = off.
+  SUBJECT_RATE_LIMIT_PER_SECOND: '50'
+  SUBJECT_RATE_LIMIT_BURST: '150'
 resources:
   limits:
     cpu: 2
