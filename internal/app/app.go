@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"time"
 
 	"github.com/99designs/gqlgen/graphql"
 	"github.com/99designs/gqlgen/graphql/executor"
@@ -185,13 +184,12 @@ func newVinVCServiceFromSettings(settings config.Settings) (*vc.Repository, erro
 func newServer(es graphql.ExecutableSchema) *handler.Server {
 	srv := handler.New(es)
 
-	srv.AddTransport(transport.Websocket{
-		KeepAlivePingInterval: 10 * time.Second,
-	})
+	// No Websocket transport: the schema has no Subscription type, so a socket
+	// would only hold a connection open. No MultipartForm: the schema has no
+	// Upload scalar.
 	srv.AddTransport(transport.Options{})
 	srv.AddTransport(transport.GET{})
 	srv.AddTransport(transport.POST{})
-	srv.AddTransport(transport.MultipartForm{})
 	// srv.SetQueryCache(graphql.NoCache[*ast.QueryDocument]{})
 
 	return srv
