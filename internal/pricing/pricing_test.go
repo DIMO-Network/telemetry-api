@@ -38,3 +38,19 @@ func TestEveryQueryFieldHasACost(t *testing.T) {
 func isUnpriced(err error) bool {
 	return strings.Contains(err.Error(), "base cost not found for field")
 }
+
+// Introspection is free: it must not fail the cost calculation.
+func TestIntrospectionIsFree(t *testing.T) {
+	t.Parallel()
+
+	calc := pricing.NewCostCalculator(*pricing.DefaultPricingConfig())
+	for _, name := range []string{"__type", "__schema", "__typename"} {
+		op := &ast.OperationDefinition{
+			Operation:    ast.Query,
+			SelectionSet: ast.SelectionSet{&ast.Field{Name: name, Alias: name}},
+		}
+		if _, err := calc.CalculateQueryCost(context.Background(), op, nil); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
