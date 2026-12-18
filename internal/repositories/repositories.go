@@ -45,6 +45,7 @@ type Repository struct {
 	chService        CHService
 	chainID          uint64
 	vehicleAddress   common.Address
+	maxSignalBuckets int64
 }
 
 // NewRepository creates a new base repository.
@@ -64,6 +65,7 @@ func NewRepository(chService CHService, settings config.Settings) (*Repository, 
 		queryableSignals: queryableSignals,
 		chainID:          settings.ChainID,
 		vehicleAddress:   settings.VehicleNFTAddress,
+		maxSignalBuckets: settings.SignalBucketLimit(),
 	}, nil
 
 }
@@ -79,7 +81,7 @@ func (r *Repository) toSubject(tokenID uint32) string {
 
 // GetSignal returns the aggregated signals for the given tokenID, interval, from, to and filter.
 func (r *Repository) GetSignal(ctx context.Context, aggArgs *model.AggregatedSignalArgs) ([]*model.SignalAggregations, error) {
-	if err := validateAggSigArgs(aggArgs); err != nil {
+	if err := validateAggSigArgs(aggArgs, r.maxSignalBuckets); err != nil {
 		return nil, errorhandler.NewBadRequestError(ctx, err)
 	}
 

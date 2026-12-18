@@ -21,7 +21,9 @@ type ValidationError string
 
 func (v ValidationError) Error() string { return "invalid argument: " + string(v) }
 
-func validateAggSigArgs(args *model.AggregatedSignalArgs) error {
+// validateAggSigArgs checks aggregated signal arguments. maxBuckets caps
+// (to - from) / interval so one query can't ask for millions of rows.
+func validateAggSigArgs(args *model.AggregatedSignalArgs, maxBuckets int64) error {
 	if args == nil {
 		return ValidationError("aggregated signal args not provided")
 	}
@@ -38,6 +40,15 @@ func validateAggSigArgs(args *model.AggregatedSignalArgs) error {
 
 	if args.Interval < 1 {
 		return ValidationError("interval is not a positive integer")
+	}
+
+	// Interval is in microseconds. Sub saturates instead of overflowing, so an
+	// absurd range still lands above the cap.
+	span := args.ToTS.Sub(args.FromTS).Microseconds()
+	if buckets := (span + args.Interval - 1) / args.Interval; buckets > maxBuckets {
+		return ValidationError(fmt.Sprintf(
+			"query asks for %d time buckets ((to - from) / interval); the maximum is %d: use a larger interval or a shorter range",
+			buckets, maxBuckets))
 	}
 
 	if len(args.FloatArgs) > math.MaxUint16 {
@@ -156,4 +167,3 @@ func validateEventNameFilter(filter *model.StringValueFilter) error {
 	}
 	return nil
 }
-
