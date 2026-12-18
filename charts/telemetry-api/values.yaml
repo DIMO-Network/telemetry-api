@@ -45,6 +45,9 @@ env:
   VINVC_DATA_VERSION: VINVCv1.0
   SUBJECT_RATE_LIMIT_PER_SECOND: '50'
   SUBJECT_RATE_LIMIT_BURST: '150'
+  # Cap on (to - from) / interval per signals query. The code default is 10k;
+  # one developer license runs 10k-60k bucket queries that served fine.
+  MAX_SIGNAL_BUCKETS: 100000
 service:
   type: ClusterIP
   annotations:
