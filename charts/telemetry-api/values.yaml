@@ -2,7 +2,7 @@ replicaCount: 1
 image:
   repository: dimozone/telemetry-api
   pullPolicy: IfNotPresent
-  tag: 7c8402b
+  tag: 27dcb09
 imagePullSecrets: []
 nameOverride: ''
 fullnameOverride: ''
