@@ -234,7 +234,72 @@ func TestGetSignalTooManyDataPoints(t *testing.T) {
 	require.ErrorAs(t, err, &gqlErr)
 	require.Equal(t, errorhandler.CodeBadRequest, gqlErr.Extensions["code"])
 	require.Contains(t, gqlErr.Message, "more than 500000 data points")
-	require.Contains(t, gqlErr.Message, "use a larger interval, a shorter range, or fewer signals")
+	require.Contains(t, gqlErr.Message, "use the Fetch API (fetch-api.dimo.zone) for bulk data")
+}
+
+// The response size cap counts every requested field of every bucket, nulls
+// included, and refuses a response once its JSON estimate passes the limit.
+func TestGetSignalResponseTooLarge(t *testing.T) {
+	ts := time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)
+	rows := func(buckets int) []*ch.AggSignal {
+		out := make([]*ch.AggSignal, buckets)
+		for i := range out {
+			out[i] = &ch.AggSignal{SignalType: ch.FloatType, SignalIndex: 0, Timestamp: ts.Add(time.Duration(i) * time.Minute), ValueNumber: 1}
+		}
+		return out
+	}
+	speed := model.FloatSignalArgs{Name: vss.FieldSpeed, Agg: model.FloatAggregationAvg, Alias: "speed"}
+	args := func(floats ...model.FloatSignalArgs) *model.AggregatedSignalArgs {
+		return &model.AggregatedSignalArgs{
+			SignalArgs: model.SignalArgs{TokenID: 1},
+			FromTS:     ts,
+			ToTS:       ts.Add(24 * time.Hour),
+			Interval:   time.Minute.Microseconds(),
+			FloatArgs:  floats,
+		}
+	}
+	// {"timestamp":"2026-12-17T00:00:00Z"}, is 37 bytes and ,"speed":1 is 10,
+	// so a bucket is 47 bytes.
+	const bucketBytes = 47
+
+	tests := []struct {
+		name     string
+		args     *model.AggregatedSignalArgs
+		buckets  int
+		maxBytes int
+		refused  bool
+	}{
+		{name: "at the limit", args: args(speed), buckets: 10, maxBytes: 10 * bucketBytes},
+		{name: "one bucket over", args: args(speed), buckets: 11, maxBytes: 10 * bucketBytes, refused: true},
+		{
+			// ,"other":null adds 13 bytes to every bucket though no row has it.
+			name: "null fields count", args: args(speed, model.FloatSignalArgs{Name: vss.FieldSpeed, Agg: model.FloatAggregationMax, Alias: "other"}),
+			buckets: 10, maxBytes: 10 * bucketBytes, refused: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mocks := setupMocks(t)
+			mocks.CHService.EXPECT().GetAggregatedSignals(gomock.Any(), gomock.Any(), tt.args).Return(rows(tt.buckets), nil)
+			settings := baseSettings
+			settings.MaxSignalResponseBytes = tt.maxBytes
+			repo, err := repositories.NewRepository(mocks.CHService, settings)
+			require.NoError(t, err)
+
+			result, err := repo.GetSignal(context.Background(), tt.args)
+			if !tt.refused {
+				require.NoError(t, err)
+				require.Len(t, result, tt.buckets)
+				return
+			}
+			require.Nil(t, result)
+			var gqlErr *gqlerror.Error
+			require.ErrorAs(t, err, &gqlErr)
+			require.Equal(t, errorhandler.CodeBadRequest, gqlErr.Extensions["code"])
+			require.Contains(t, gqlErr.Message, "query response would be over 0.00047 MB of JSON")
+			require.Contains(t, gqlErr.Message, "use the Fetch API (fetch-api.dimo.zone) for bulk data")
+		})
+	}
 }
 
 func TestGetSignalLatest(t *testing.T) {

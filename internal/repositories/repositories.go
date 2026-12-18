@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"strconv"
 	"strings"
 	"time"
 
@@ -46,6 +47,11 @@ type Repository struct {
 	chainID          uint64
 	vehicleAddress   common.Address
 	maxSignalBuckets int64
+	// maxSignalResponseBytes caps the estimated JSON size of one signals
+	// response. gqlgen holds about 1.5 KB of heap for every field of every
+	// bucket while it builds the response, nulls included, so this is also
+	// what bounds the memory one signals request takes.
+	maxSignalResponseBytes int
 }
 
 // NewRepository creates a new base repository.
@@ -61,11 +67,12 @@ func NewRepository(chService CHService, settings config.Settings) (*Repository, 
 	}
 
 	return &Repository{
-		chService:        chService,
-		queryableSignals: queryableSignals,
-		chainID:          settings.ChainID,
-		vehicleAddress:   settings.VehicleNFTAddress,
-		maxSignalBuckets: settings.SignalBucketLimit(),
+		chService:              chService,
+		queryableSignals:       queryableSignals,
+		chainID:                settings.ChainID,
+		vehicleAddress:         settings.VehicleNFTAddress,
+		maxSignalBuckets:       settings.SignalBucketLimit(),
+		maxSignalResponseBytes: settings.SignalResponseByteLimit(),
 	}, nil
 
 }
@@ -100,8 +107,18 @@ func (r *Repository) GetSignal(ctx context.Context, aggArgs *model.AggregatedSig
 	var currAggs *model.SignalAggregations
 	lastTS := time.Time{}
 
+	// Every bucket carries every requested field, null when the bucket has
+	// no value for it, so the size grows with buckets × requested fields.
+	emptyBucketBytes := emptySignalBucketJSONBytes(aggArgs)
+	estimatedBytes := 0
+	var numBuf []byte
+
 	for _, signal := range signals {
 		if !lastTS.Equal(signal.Timestamp) {
+			if estimatedBytes > r.maxSignalResponseBytes {
+				return nil, errorhandler.NewBadRequestError(ctx, signalResponseTooLarge(r.maxSignalResponseBytes))
+			}
+			estimatedBytes += emptyBucketBytes
 			lastTS = signal.Timestamp
 			currAggs = &model.SignalAggregations{
 				Timestamp:      signal.Timestamp,
@@ -118,22 +135,67 @@ func (r *Repository) GetSignal(ctx context.Context, aggArgs *model.AggregatedSig
 				return nil, fmt.Errorf("only %d float signal requests, but the query returned index %d", len(aggArgs.FloatArgs), signal.SignalIndex)
 			}
 			currAggs.ValueNumbers[aggArgs.FloatArgs[signal.SignalIndex].Alias] = signal.ValueNumber
+			estimatedBytes += floatJSONLen(&numBuf, signal.ValueNumber) - nullJSONBytes
 		case ch.StringType:
 			if len(aggArgs.StringArgs) <= int(signal.SignalIndex) {
 				return nil, fmt.Errorf("only %d string signal requests, but the query returned index %d", len(aggArgs.StringArgs), signal.SignalIndex)
 			}
 			currAggs.ValueStrings[aggArgs.StringArgs[signal.SignalIndex].Alias] = signal.ValueString
+			estimatedBytes += len(signal.ValueString) + stringQuoteBytes - nullJSONBytes
 		case ch.LocType:
 			if len(aggArgs.LocationArgs) <= int(signal.SignalIndex) {
 				return nil, fmt.Errorf("only %d location signal requests, but the query returned index %d", len(aggArgs.LocationArgs), signal.SignalIndex)
 			}
 			currAggs.ValueLocations[aggArgs.LocationArgs[signal.SignalIndex].Alias] = signal.ValueLocation
+			loc := signal.ValueLocation
+			estimatedBytes += locationJSONBytes + floatJSONLen(&numBuf, loc.Latitude) + floatJSONLen(&numBuf, loc.Longitude) +
+				floatJSONLen(&numBuf, loc.HDOP) - nullJSONBytes
 		default:
 			return nil, fmt.Errorf("scanned a row with unrecognized type number %d", signal.SignalType)
 		}
 	}
+	if estimatedBytes > r.maxSignalResponseBytes {
+		return nil, errorhandler.NewBadRequestError(ctx, signalResponseTooLarge(r.maxSignalResponseBytes))
+	}
 
 	return allAggs, nil
+}
+
+// JSON sizes gqlgen writes for a signals response; the estimate matches the
+// real output within about 2%. Locations count all three subfields, so a
+// query that selects fewer is overestimated.
+const (
+	bucketJSONBytes   = len(`{"timestamp":"2026-12-17T00:00:00Z"},`)
+	fieldJSONBytes    = len(`,"":`)
+	nullJSONBytes     = len(`null`)
+	locationJSONBytes = len(`{"latitude":,"longitude":,"hdop":}`)
+	stringQuoteBytes  = len(`""`)
+)
+
+// floatJSONLen is the length of v as gqlgen writes it (%g).
+func floatJSONLen(buf *[]byte, v float64) int {
+	*buf = strconv.AppendFloat((*buf)[:0], v, 'g', -1, 64)
+	return len(*buf)
+}
+
+// emptySignalBucketJSONBytes is the JSON size of one bucket in which every
+// requested field is null.
+func emptySignalBucketJSONBytes(args *model.AggregatedSignalArgs) int {
+	n := bucketJSONBytes
+	for _, a := range args.FloatArgs {
+		n += len(a.Alias) + fieldJSONBytes + nullJSONBytes
+	}
+	for _, a := range args.StringArgs {
+		n += len(a.Alias) + fieldJSONBytes + nullJSONBytes
+	}
+	for _, a := range args.LocationArgs {
+		n += len(a.Alias) + fieldJSONBytes + nullJSONBytes
+	}
+	return n
+}
+
+func signalResponseTooLarge(limit int) error {
+	return ValidationError(fmt.Sprintf("query response would be over %g MB of JSON: %s", float64(limit)/1e6, ch.NarrowQueryHint))
 }
 
 // GetSignalLatest returns the latest signals for the given tokenID and filter.

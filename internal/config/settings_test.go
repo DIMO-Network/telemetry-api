@@ -45,3 +45,15 @@ func TestSignalDataPointLimit(t *testing.T) {
 		t.Fatalf("override: got %d, want 1000", got)
 	}
 }
+
+func TestSignalResponseByteLimit(t *testing.T) {
+	if got := (Settings{}).SignalResponseByteLimit(); got != DefaultMaxSignalResponseBytes {
+		t.Fatalf("unset: got %d, want %d", got, DefaultMaxSignalResponseBytes)
+	}
+	if got := (Settings{MaxSignalResponseBytes: -1}).SignalResponseByteLimit(); got != DefaultMaxSignalResponseBytes {
+		t.Fatalf("negative: got %d, want default", got)
+	}
+	if got := (Settings{MaxSignalResponseBytes: 2_000}).SignalResponseByteLimit(); got != 2_000 {
+		t.Fatalf("override: got %d, want 2000", got)
+	}
+}
