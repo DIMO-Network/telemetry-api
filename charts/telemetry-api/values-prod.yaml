@@ -2,7 +2,7 @@ replicaCount: 4
 image:
   repository: dimozone/telemetry-api
   pullPolicy: IfNotPresent
-  tag: 0.4.30
+  tag: 0.4.31
 cronJob:
   enabled: false
   schedule: 0 0 * * 0
@@ -30,13 +30,7 @@ env:
   SUBJECT_RATE_LIMIT_PER_SECOND: '50'
   SUBJECT_RATE_LIMIT_BURST: '150'
   MAX_SIGNAL_BUCKETS: 100000
-  # Cap on rows (time buckets with data x requested signals) one signals
-  # query may return. gqlgen holds ~1.5 KB of heap per row while it builds
-  # the response, so 500k is ~750 MB for one request. The largest response
-  # from any other client in 7 days was ~150k rows.
   MAX_SIGNAL_DATA_POINTS: 500000
-  # ~88% of the 4Gi limit, so the GC works harder before the kernel kills
-  # the pod. Keep in step with resources.limits.memory.
   GOMEMLIMIT: 3600MiB
 resources:
   limits:
