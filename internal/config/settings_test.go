@@ -33,3 +33,15 @@ func TestSignalBucketLimit(t *testing.T) {
 		t.Fatalf("override: got %d, want 50000", got)
 	}
 }
+
+func TestSignalDataPointLimit(t *testing.T) {
+	if got := (Settings{}).SignalDataPointLimit(); got != DefaultMaxSignalDataPoints {
+		t.Fatalf("unset: got %d, want %d", got, DefaultMaxSignalDataPoints)
+	}
+	if got := (Settings{MaxSignalDataPoints: -1}).SignalDataPointLimit(); got != DefaultMaxSignalDataPoints {
+		t.Fatalf("negative: got %d, want default", got)
+	}
+	if got := (Settings{MaxSignalDataPoints: 1_000}).SignalDataPointLimit(); got != 1_000 {
+		t.Fatalf("override: got %d, want 1000", got)
+	}
+}

@@ -39,6 +39,10 @@ type Settings struct {
 	// ask for: (to - from) / interval. Unset or 0 means
 	// DefaultMaxSignalBuckets.
 	MaxSignalBuckets int64 `yaml:"MAX_SIGNAL_BUCKETS"`
+	// MaxSignalDataPoints caps the rows one signals query may return: time
+	// buckets that have data times requested aggregations. Unset or 0 means
+	// DefaultMaxSignalDataPoints.
+	MaxSignalDataPoints int `yaml:"MAX_SIGNAL_DATA_POINTS"`
 }
 
 const (
@@ -52,6 +56,12 @@ const (
 	// MAX_SIGNAL_BUCKETS is unset. 1h over 30 days is 720 buckets and 1s over
 	// an hour is 3,600; queries far past this are what OOM-killed the pods.
 	DefaultMaxSignalBuckets = 10_000
+	// DefaultMaxSignalDataPoints is the signals data point cap used when
+	// MAX_SIGNAL_DATA_POINTS is unset. Each data point costs about 1.5 KB of
+	// heap while gqlgen builds the response (about 40 bytes of JSON), so
+	// 500k is about 750 MB for one request. Over 7 days the largest response
+	// from any client but one was 6.2 MB, roughly 150k data points.
+	DefaultMaxSignalDataPoints = 500_000
 )
 
 // SignalBucketLimit returns the effective cap on buckets per signals query.
@@ -60,6 +70,14 @@ func (s Settings) SignalBucketLimit() int64 {
 		return DefaultMaxSignalBuckets
 	}
 	return s.MaxSignalBuckets
+}
+
+// SignalDataPointLimit returns the effective cap on rows per signals query.
+func (s Settings) SignalDataPointLimit() int {
+	if s.MaxSignalDataPoints <= 0 {
+		return DefaultMaxSignalDataPoints
+	}
+	return s.MaxSignalDataPoints
 }
 
 // SubjectRateLimit returns the validated per-subject requests-per-second and

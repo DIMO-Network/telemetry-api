@@ -4,18 +4,21 @@ package repositories_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math/big"
 	"testing"
 	"time"
 
 	"github.com/DIMO-Network/cloudevent"
 	"github.com/DIMO-Network/model-garage/pkg/vss"
+	"github.com/DIMO-Network/server-garage/pkg/gql/errorhandler"
 	"github.com/DIMO-Network/telemetry-api/internal/config"
 	"github.com/DIMO-Network/telemetry-api/internal/graph/model"
 	"github.com/DIMO-Network/telemetry-api/internal/repositories"
 	"github.com/DIMO-Network/telemetry-api/internal/service/ch"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/stretchr/testify/require"
+	"github.com/vektah/gqlparser/v2/gqlerror"
 	gomock "go.uber.org/mock/gomock"
 )
 
@@ -206,6 +209,32 @@ func TestGetSignal(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A query over the data point cap reaches the caller as a coded bad
+// request that says how to narrow it, not as a masked internal error.
+func TestGetSignalTooManyDataPoints(t *testing.T) {
+	mocks := setupMocks(t)
+	args := &model.AggregatedSignalArgs{
+		SignalArgs: model.SignalArgs{TokenID: 1},
+		FromTS:     time.Now(),
+		ToTS:       time.Now().Add(time.Hour),
+		Interval:   time.Minute.Microseconds(),
+		FloatArgs:  []model.FloatSignalArgs{{Name: vss.FieldSpeed, Agg: model.FloatAggregationAvg, Alias: vss.FieldSpeed}},
+	}
+	mocks.CHService.EXPECT().
+		GetAggregatedSignals(gomock.Any(), gomock.Any(), args).
+		Return(nil, fmt.Errorf("wrapped: %w", &ch.TooManyDataPointsError{Limit: 500_000}))
+
+	repo, err := repositories.NewRepository(mocks.CHService, baseSettings)
+	require.NoError(t, err)
+	result, err := repo.GetSignal(context.Background(), args)
+	require.Nil(t, result)
+	var gqlErr *gqlerror.Error
+	require.ErrorAs(t, err, &gqlErr)
+	require.Equal(t, errorhandler.CodeBadRequest, gqlErr.Extensions["code"])
+	require.Contains(t, gqlErr.Message, "more than 500000 data points")
+	require.Contains(t, gqlErr.Message, "use a larger interval, a shorter range, or fewer signals")
 }
 
 func TestGetSignalLatest(t *testing.T) {

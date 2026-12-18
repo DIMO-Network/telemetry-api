@@ -46,6 +46,12 @@ env:
   SUBJECT_RATE_LIMIT_PER_SECOND: '50'
   SUBJECT_RATE_LIMIT_BURST: '150'
   MAX_SIGNAL_BUCKETS: 100000
+  # Cap on rows (time buckets with data x requested signals) one signals
+  # query may return; the code default is 500k (~750 MB of heap).
+  MAX_SIGNAL_DATA_POINTS: 500000
+  # ~90% of the memory limit, so the GC works harder before the kernel kills
+  # the pod. Keep in step with resources.limits.memory.
+  GOMEMLIMIT: 340MiB
 service:
   type: ClusterIP
   annotations:
