@@ -47,7 +47,7 @@ func TestGetSignal(t *testing.T) {
 		},
 		FromTS:   time.Now(),
 		ToTS:     time.Now().Add(time.Hour),
-		Interval: 1,
+		Interval: time.Minute.Microseconds(),
 		FloatArgs: []model.FloatSignalArgs{
 			{
 				Name:  vss.FieldSpeed,

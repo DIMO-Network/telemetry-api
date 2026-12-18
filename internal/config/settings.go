@@ -35,6 +35,10 @@ type Settings struct {
 	// SubjectRateLimitBurst is the burst on top of SubjectRateLimitPerSecond.
 	// Empty means the default; 0 derives it as 2x the rate.
 	SubjectRateLimitBurst string `yaml:"SUBJECT_RATE_LIMIT_BURST"`
+	// MaxSignalBuckets caps the number of time buckets one signals query may
+	// ask for: (to - from) / interval. Unset or 0 means
+	// DefaultMaxSignalBuckets.
+	MaxSignalBuckets int64 `yaml:"MAX_SIGNAL_BUCKETS"`
 }
 
 const (
@@ -44,7 +48,19 @@ const (
 	// DefaultSubjectRateLimitBurst is the per-pod, per-subject burst used
 	// when SUBJECT_RATE_LIMIT_BURST is unset.
 	DefaultSubjectRateLimitBurst = 150
+	// DefaultMaxSignalBuckets is the signals bucket cap used when
+	// MAX_SIGNAL_BUCKETS is unset. 1h over 30 days is 720 buckets and 1s over
+	// an hour is 3,600; queries far past this are what OOM-killed the pods.
+	DefaultMaxSignalBuckets = 10_000
 )
+
+// SignalBucketLimit returns the effective cap on buckets per signals query.
+func (s Settings) SignalBucketLimit() int64 {
+	if s.MaxSignalBuckets <= 0 {
+		return DefaultMaxSignalBuckets
+	}
+	return s.MaxSignalBuckets
+}
 
 // SubjectRateLimit returns the validated per-subject requests-per-second and
 // burst. A rate of 0 means the limit is off. Negative or malformed values are

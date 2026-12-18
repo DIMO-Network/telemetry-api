@@ -21,3 +21,15 @@ func TestSubjectRateLimit(t *testing.T) {
 	_, _, err = Settings{SubjectRateLimitBurst: "-5"}.SubjectRateLimit()
 	require.Error(t, err)
 }
+
+func TestSignalBucketLimit(t *testing.T) {
+	if got := (Settings{}).SignalBucketLimit(); got != DefaultMaxSignalBuckets {
+		t.Fatalf("unset: got %d, want %d", got, DefaultMaxSignalBuckets)
+	}
+	if got := (Settings{MaxSignalBuckets: -5}).SignalBucketLimit(); got != DefaultMaxSignalBuckets {
+		t.Fatalf("negative: got %d, want default", got)
+	}
+	if got := (Settings{MaxSignalBuckets: 50_000}).SignalBucketLimit(); got != 50_000 {
+		t.Fatalf("override: got %d, want 50000", got)
+	}
+}

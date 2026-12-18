@@ -259,3 +259,39 @@ func TestValidateEventNameFilter(t *testing.T) {
 }
 
 func ptr(i int) *int { return &i }
+
+func TestValidateAggSigArgsBucketCap(t *testing.T) {
+	from := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	args := func(span time.Duration, interval time.Duration) *model.AggregatedSignalArgs {
+		return &model.AggregatedSignalArgs{
+			SignalArgs: model.SignalArgs{TokenID: 1},
+			FromTS:     from,
+			ToTS:       from.Add(span),
+			Interval:   interval.Microseconds(),
+		}
+	}
+	const maxBuckets = 10_000
+
+	t.Run("typical dashboard query passes", func(t *testing.T) {
+		require.NoError(t, validateAggSigArgs(args(30*24*time.Hour, time.Hour), maxBuckets)) // 720
+	})
+	t.Run("exactly at the cap passes", func(t *testing.T) {
+		require.NoError(t, validateAggSigArgs(args(maxBuckets*time.Second, time.Second), maxBuckets))
+	})
+	t.Run("one bucket over the cap is rejected", func(t *testing.T) {
+		err := validateAggSigArgs(args(maxBuckets*time.Second+time.Millisecond, time.Second), maxBuckets)
+		var ve ValidationError
+		require.ErrorAs(t, err, &ve)
+		require.Contains(t, err.Error(), "10001 time buckets")
+	})
+	t.Run("tiny interval over a long range is rejected", func(t *testing.T) {
+		err := validateAggSigArgs(args(365*24*time.Hour, time.Millisecond), maxBuckets)
+		require.ErrorAs(t, err, new(ValidationError))
+	})
+	t.Run("absurd range saturates instead of overflowing", func(t *testing.T) {
+		a := args(0, time.Hour)
+		a.FromTS = time.Date(1, 1, 1, 0, 0, 0, 0, time.UTC)
+		a.ToTS = time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)
+		require.ErrorAs(t, validateAggSigArgs(a, maxBuckets), new(ValidationError))
+	})
+}
