@@ -259,6 +259,45 @@ func TestMCPSignalTools(t *testing.T) {
 		assert.Equal(t, 42.5, *second.SoC, "LAST of SoC in second bucket")
 	})
 
+	t.Run("time series returns one signal with two aggregations", func(t *testing.T) {
+		text, isError := callTool(t, server.URL, token, "telemetry_get_signals_time_series", map[string]any{
+			"tokenId":  mcpTestTokenID,
+			"interval": "1h",
+			"from":     baseTime.Format(time.RFC3339),
+			"to":       baseTime.Add(2 * time.Hour).Format(time.RFC3339),
+			"signalRequests": []map[string]any{
+				{"name": "speed", "agg": "MIN"},
+				{"name": "speed", "agg": "MAX"},
+				{"name": "powertrainTractionBatteryStateOfChargeCurrent", "agg": "LAST"},
+			},
+		})
+		require.False(t, isError, "tool error: %s", text)
+
+		var resp struct {
+			Data struct {
+				Signals []struct {
+					SpeedMin *float64 `json:"speed_MIN"`
+					SpeedMax *float64 `json:"speed_MAX"`
+					SoC      *float64 `json:"powertrainTractionBatteryStateOfChargeCurrent"`
+				} `json:"signals"`
+			} `json:"data"`
+			Errors []struct {
+				Message string `json:"message"`
+			} `json:"errors"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(text), &resp))
+		require.Empty(t, resp.Errors, "GraphQL errors: %s", text)
+		require.Len(t, resp.Data.Signals, 2)
+
+		first := resp.Data.Signals[0]
+		require.NotNil(t, first.SpeedMin)
+		require.NotNil(t, first.SpeedMax)
+		assert.Equal(t, 30.0, *first.SpeedMin, "MIN of speed in first bucket")
+		assert.Equal(t, 80.0, *first.SpeedMax, "MAX of speed in first bucket")
+		require.NotNil(t, first.SoC, "a signal requested once keeps its plain key")
+		assert.Equal(t, 50.0, *first.SoC)
+	})
+
 	t.Run("latest signals returns location values with subfields", func(t *testing.T) {
 		text, isError := callTool(t, server.URL, token, "telemetry_get_latest_signals", map[string]any{
 			"tokenId":     mcpTestTokenID,
