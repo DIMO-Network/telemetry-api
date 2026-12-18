@@ -96,7 +96,10 @@ func (d DCT) InterceptResponse(
 		// return &graphql.Response{
 		// 	Errors: gqlerror.List{gqlError},
 		// }
-		zerolog.Ctx(ctx).Warn().Err(gqlError).Msg("Failed to calculate credits")
+		// gqlError's message is generic; its Err says which field or argument
+		// the calculator could not price.
+		zerolog.Ctx(ctx).Warn().Err(gqlError).AnErr("reason", gqlError.Err).
+			Str("operationName", opCtx.Operation.Name).Msg("Failed to calculate credits")
 		return next(ctx)
 	}
 
