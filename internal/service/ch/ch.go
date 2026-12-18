@@ -31,8 +31,12 @@ type TooManyDataPointsError struct {
 }
 
 func (e *TooManyDataPointsError) Error() string {
-	return fmt.Sprintf("query returns more than %d data points (time buckets with data × requested signals): use a larger interval, a shorter range, or fewer signals", e.Limit)
+	return fmt.Sprintf("query returns more than %d data points (time buckets with data × requested signals): %s", e.Limit, NarrowQueryHint)
 }
+
+// NarrowQueryHint tells a caller whose signals query is too large what to
+// do instead.
+const NarrowQueryHint = "use a larger interval, a shorter range or fewer signals, or use the Fetch API (fetch-api.dimo.zone) for bulk data"
 
 // IsTooManyDataPoints reports whether err is a TooManyDataPointsError.
 func IsTooManyDataPoints(err error) bool {
@@ -44,8 +48,8 @@ func IsTooManyDataPoints(err error) bool {
 type Service struct {
 	conn clickhouse.Conn
 	// maxDataPoints caps the rows read for one aggregated signals query.
-	// gqlgen spends about 1.5 KB of heap per row while it builds the
-	// response, so this bounds the memory one request can take.
+	// It bounds memory while rows stream in; the response size cap in the
+	// repository is the limit callers normally hit.
 	maxDataPoints int
 }
 

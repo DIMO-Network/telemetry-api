@@ -96,6 +96,7 @@ func (c *CHServiceTestSuite) TestGetAggSignalDataPointCap() {
 	c.Require().Nil(rows)
 	c.Require().True(IsTooManyDataPoints(err), "got %v", err)
 	c.Require().ErrorContains(err, fmt.Sprintf("more than %d data points", dataPoints-1))
+	c.Require().ErrorContains(err, "use the Fetch API (fetch-api.dimo.zone) for bulk data")
 
 	// The connection pool still works after the cancelled query.
 	rows, err = c.chService.GetAggregatedSignals(ctx, testSubject1, args)
