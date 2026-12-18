@@ -88,6 +88,9 @@ func (r *Repository) GetSignal(ctx context.Context, aggArgs *model.AggregatedSig
 	subject := r.toSubject(aggArgs.TokenID)
 	signals, err := r.chService.GetAggregatedSignals(ctx, subject, aggArgs)
 	if err != nil {
+		if ch.IsTooManyDataPoints(err) {
+			return nil, errorhandler.NewBadRequestError(ctx, err)
+		}
 		return nil, handleDBError(ctx, err)
 	}
 

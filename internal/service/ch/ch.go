@@ -4,6 +4,7 @@ package ch
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"time"
 
@@ -22,9 +23,30 @@ const (
 	TimeoutErrCode = int32(159)
 )
 
+// TooManyDataPointsError is returned when an aggregated signals query
+// produces more rows than the configured cap. Each row is one data point:
+// one time bucket for one requested aggregation.
+type TooManyDataPointsError struct {
+	Limit int
+}
+
+func (e *TooManyDataPointsError) Error() string {
+	return fmt.Sprintf("query returns more than %d data points (time buckets with data × requested signals): use a larger interval, a shorter range, or fewer signals", e.Limit)
+}
+
+// IsTooManyDataPoints reports whether err is a TooManyDataPointsError.
+func IsTooManyDataPoints(err error) bool {
+	var tooMany *TooManyDataPointsError
+	return errors.As(err, &tooMany)
+}
+
 // Service is a ClickHouse service that interacts with the ClickHouse database.
 type Service struct {
 	conn clickhouse.Conn
+	// maxDataPoints caps the rows read for one aggregated signals query.
+	// gqlgen spends about 1.5 KB of heap per row while it builds the
+	// response, so this bounds the memory one request can take.
+	maxDataPoints int
 }
 
 // NewService creates a new ClickHouse service.
@@ -59,7 +81,7 @@ func NewService(settings config.Settings) (*Service, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to ping clickhouse: %w", err)
 	}
-	return &Service{conn: conn}, nil
+	return &Service{conn: conn, maxDataPoints: settings.SignalDataPointLimit()}, nil
 }
 
 func getMaxExecutionTime(maxRequestDuration string) (int, error) {
@@ -226,12 +248,21 @@ type AggSignal struct {
 }
 
 func (s *Service) getAggSignals(ctx context.Context, stmt string, args []any) ([]*AggSignal, error) {
+	// Cancelling stops ClickHouse from streaming the rest of the result when
+	// the data point cap is hit; rows.Close would otherwise drain it.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	rows, err := s.conn.Query(ctx, stmt, args...)
 	if err != nil {
 		return nil, fmt.Errorf("failed querying clickhouse: %w", err)
 	}
 	signals := []*AggSignal{}
 	for rows.Next() {
+		if s.maxDataPoints > 0 && len(signals) >= s.maxDataPoints {
+			cancel()
+			_ = rows.Close()
+			return nil, &TooManyDataPointsError{Limit: s.maxDataPoints}
+		}
 		var signal AggSignal
 		err := rows.Scan(&signal.SignalType, &signal.SignalIndex, &signal.Timestamp, &signal.ValueNumber, &signal.ValueString, &signal.ValueLocation)
 		if err != nil {

@@ -71,6 +71,38 @@ func (c *CHServiceTestSuite) TearDownSuite() {
 	c.container.Terminate(context.Background())
 }
 
+// The data point cap counts rows as they stream from ClickHouse: a result
+// at the cap is served, one row over is refused with TooManyDataPointsError.
+func (c *CHServiceTestSuite) TestGetAggSignalDataPointCap() {
+	ctx := context.Background()
+	// 30 s buckets over the test data give one speed row per sample.
+	args := &model.AggregatedSignalArgs{
+		SignalArgs: model.SignalArgs{TokenID: 1},
+		FromTS:     c.dataStartTime,
+		ToTS:       c.dataStartTime.Add(time.Second * time.Duration(30*dataPoints)),
+		Interval:   (30 * time.Second).Microseconds(),
+		FloatArgs:  []model.FloatSignalArgs{{Name: vss.FieldSpeed, Agg: model.FloatAggregationAvg, Alias: vss.FieldSpeed}},
+	}
+
+	atCap := *c.chService
+	atCap.maxDataPoints = dataPoints
+	rows, err := atCap.GetAggregatedSignals(ctx, testSubject1, args)
+	c.Require().NoError(err)
+	c.Require().Len(rows, dataPoints)
+
+	overCap := *c.chService
+	overCap.maxDataPoints = dataPoints - 1
+	rows, err = overCap.GetAggregatedSignals(ctx, testSubject1, args)
+	c.Require().Nil(rows)
+	c.Require().True(IsTooManyDataPoints(err), "got %v", err)
+	c.Require().ErrorContains(err, fmt.Sprintf("more than %d data points", dataPoints-1))
+
+	// The connection pool still works after the cancelled query.
+	rows, err = c.chService.GetAggregatedSignals(ctx, testSubject1, args)
+	c.Require().NoError(err)
+	c.Require().Len(rows, dataPoints)
+}
+
 func (c *CHServiceTestSuite) TestGetAggSignal() {
 	endTs := c.dataStartTime.Add(time.Second * time.Duration(30*dataPoints))
 	ctx := context.Background()
