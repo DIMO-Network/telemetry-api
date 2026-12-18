@@ -54,11 +54,11 @@ func OverrideMCPTools(tools []mcpserver.ToolDefinition) ([]mcpserver.ToolDefinit
 }
 
 func overrideSignalsTimeSeries(t *mcpserver.ToolDefinition) {
-	t.Description = "Get aggregated time series for a named list of float or location signals. Pass signalRequests as [{name, agg}] (e.g. [{name:\"speed\",agg:\"AVG\"},{name:\"currentLocationCoordinates\",agg:\"LAST\"}]). Returns buckets of {timestamp, <signal>: <value>, ...}; location signals yield {latitude, longitude, hdop} values. Signal names come from get_available_signals or get_data_summary. Aggregations for float signals: AVG, MED, MAX, MIN, RAND, FIRST, LAST; for location signals: AVG, RAND, FIRST, LAST."
+	t.Description = "Get aggregated time series for a named list of float or location signals. Pass signalRequests as [{name, agg}] (e.g. [{name:\"speed\",agg:\"AVG\"},{name:\"currentLocationCoordinates\",agg:\"LAST\"}]). Returns buckets of {timestamp, <signal>: <value>, ...}; a signal requested with more than one aggregation comes back once per aggregation as <signal>_<AGG> (e.g. speed_MIN, speed_MAX); location signals yield {latitude, longitude, hdop} values. Signal names come from get_available_signals or get_data_summary. Aggregations for float signals: AVG, MED, MAX, MIN, RAND, FIRST, LAST; for location signals: AVG, RAND, FIRST, LAST."
 	t.Query = `query($tokenId: Int!, $interval: String!, $from: Time!, $to: Time!, $filter: SignalFilter) { signals(tokenId: $tokenId, interval: $interval, from: $from, to: $to, filter: $filter) { __MCPGEN_SELECTION__ } }`
 	t.SelectionTemplate = fmt.Sprintf(
-		"timestamp{{range .signalRequests}} {{if %s}}{{.name}}(agg: {{.agg}}) %s{{else}}{{.name}}(agg: {{.agg}}){{end}}{{end}}",
-		locationNameCondition(".name"), locationSelection)
+		"timestamp{{range $i, $r := .signalRequests}} %s{{if %s}}{{.name}}(agg: {{.agg}}) %s{{else}}{{.name}}(agg: {{.agg}}){{end}}{{end}}",
+		repeatedSignalAlias, locationNameCondition(".name"), locationSelection)
 	t.Args = append(t.Args, mcpserver.ArgDefinition{
 		Name:        "signalRequests",
 		Type:        "array",
@@ -84,6 +84,16 @@ func overrideLatestSignals(t *mcpserver.ToolDefinition) {
 		Description: "List of float- or location-signal field names to return the latest value for.",
 	})
 }
+
+// repeatedSignalAlias is a template fragment, rendered inside the range over
+// signalRequests ($i, $r), that prefixes the field with a "<name>_<AGG>:"
+// alias when the same signal name appears in more than one request. Without
+// it, asking for e.g. speed(agg: MIN) and speed(agg: MAX) in one query fails
+// validation with "fields conflict because they have differing arguments".
+// Signals requested once keep their plain name as the response key.
+const repeatedSignalAlias = "{{$repeated := false}}" +
+	"{{range $j, $s := $.signalRequests}}{{if and (ne $j $i) (eq $s.name $r.name)}}{{$repeated = true}}{{end}}{{end}}" +
+	"{{if $repeated}}{{$r.name}}_{{$r.agg}}: {{end}}"
 
 // locationSelection is the subfield selection required for location-valued
 // signals; the Location type has exactly these fields.
