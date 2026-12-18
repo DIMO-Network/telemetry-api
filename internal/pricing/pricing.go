@@ -29,6 +29,10 @@ func DefaultPricingConfig() *PricingConfig {
 			"events":           3, // Medium - event log queries
 			"availableSignals": 1, // Cheap - metadata query
 			"vinVCLatest":      1, // Simple - credential lookup
+			"attestations":     1, // Simple - fetch-api index lookup, like vinVCLatest
+			"segments":         3, // Range scan + trip detection, like events
+			"dailyActivity":    3, // Segment detection grouped by day
+			"dataSummary":      5, // Whole-history summary of every signal and event, like signalsSnapshot
 		},
 		AggregationCosts: map[string]uint64{
 			// Float aggregations (from cheapest to most expensive)
