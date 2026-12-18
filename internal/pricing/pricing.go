@@ -5,6 +5,7 @@ package pricing
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/vektah/gqlparser/v2/ast"
@@ -101,6 +102,9 @@ func (c *CostCalculator) CalculateQueryCost(ctx context.Context, operation *ast.
 
 	for _, selection := range operation.SelectionSet {
 		if field, ok := selection.(*ast.Field); ok {
+			if strings.HasPrefix(field.Name, "__") {
+				continue // introspection (__type, __schema, __typename) is free
+			}
 			fieldBreakdown, err := c.calculateFieldCostBreakdown(ctx, field, variables)
 			if err != nil {
 				return nil, fmt.Errorf("failed to calculate field cost: %w", err)
