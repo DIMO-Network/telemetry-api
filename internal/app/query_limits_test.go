@@ -137,9 +137,10 @@ func TestQueryLimits_RealQueryPasses(t *testing.T) {
 		reqs := make([]any, 0, 100)
 		names := make([]any, 0, 100)
 		for i := range 100 {
-			reqs = append(reqs, map[string]any{"name": "currentLocationCoordinates", "agg": "LAST"})
 			if i%2 == 0 {
-				reqs[i] = map[string]any{"name": "currentLocationApproximateCoordinates", "agg": "FIRST"}
+				reqs = append(reqs, map[string]any{"name": "currentLocationApproximateCoordinates", "agg": "FIRST"})
+			} else {
+				reqs = append(reqs, map[string]any{"name": "currentLocationCoordinates", "agg": "LAST"})
 			}
 			names = append(names, "currentLocationCoordinates")
 		}
@@ -159,5 +160,33 @@ func TestQueryLimits_RealQueryPasses(t *testing.T) {
 		if err != nil {
 			require.NotContains(t, err.Error(), "exceeded token limit", name)
 		}
+	}
+}
+
+// A query that trips two different rules (FieldsOnCorrectType via unknown
+// fields, KnownArgumentNames via unknown arguments) is capped in total, not per
+// rule, and the counter does not carry over between validations.
+func TestQueryLimits_ValidationErrorCapIsTotal(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("{")
+	for i := range 100 {
+		fmt.Fprintf(&b, " nope%d", i)
+	}
+	for i := range 100 {
+		fmt.Fprintf(&b, " __typename%d: __typename(bogus: %d)", i, i)
+	}
+	b.WriteString(" }")
+
+	for range 2 {
+		rec := postQuery(t, newServer(transportTestSchema()), b.String())
+		var resp struct {
+			Errors []struct {
+				Message string
+				Rule    string
+			}
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+		require.Len(t, resp.Errors, maxValidationErrors+1)
+		require.Equal(t, "too many validation errors; only the first 20 are reported", resp.Errors[maxValidationErrors].Message)
 	}
 }

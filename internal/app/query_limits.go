@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"net/http"
 
@@ -20,15 +21,18 @@ const (
 	maxGraphQLBodyBytes = 1 << 20
 )
 
-// cappedValidationRules returns the default gqlparser rules with each rule's
-// error reporting capped at maxValidationErrors, plus one summary error. Without
-// the cap a small query can make a rule emit millions of errors.
+// cappedValidationRules returns the default gqlparser rules with error
+// reporting capped at maxValidationErrors in total across all rules, plus one
+// summary error. Without the cap a small query can make a rule emit millions of
+// errors. gqlgen calls this once per validation (the executor's rules func runs
+// for each uncached parse), so the counter is scoped to one document. Rules
+// register observers and errors are raised during a single-goroutine Walk, so a
+// plain int shared by the wrapped rules is safe.
 func cappedValidationRules() *rules.Rules {
+	n := 0
 	capped := rules.NewRules()
 	for name, fn := range rules.NewDefaultRules().GetInner() {
 		capped.AddRule(name, func(ev *core.Events, add core.AddErrFunc) {
-			// Rules run one at a time on one goroutine, so a plain counter is safe.
-			n := 0
 			fn(ev, func(opts ...core.ErrorOption) {
 				n++
 				switch {
@@ -45,13 +49,18 @@ func cappedValidationRules() *rules.Rules {
 
 // limitBody refuses request bodies over maxGraphQLBodyBytes with 413. The body
 // is read up front (at most the cap) because gqlgen reports a body read error
-// as a 400 decode failure.
+// as a 400 decode failure. Other read errors (client abort, timeout) are 400.
 func limitBody(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Body != nil && r.Body != http.NoBody {
 			body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxGraphQLBodyBytes))
 			if err != nil {
-				http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
+				var tooBig *http.MaxBytesError
+				if errors.As(err, &tooBig) {
+					http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
+				} else {
+					http.Error(w, "couldn't read request body", http.StatusBadRequest)
+				}
 				return
 			}
 			r.Body = io.NopCloser(bytes.NewReader(body))
