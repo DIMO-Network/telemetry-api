@@ -137,7 +137,7 @@ func New(settings config.Settings) (*App, error) {
 
 	// The MCP executor gets the same extension set as the HTTP GraphQL server
 	// so tool calls are billed, recorded, and complexity-limited identically.
-	mcpExec := mcpserver.NewGQLGenExecutor(es, func(e *executor.Executor) {
+	mcpExec := newMCPExecutor(es, func(e *executor.Executor) {
 		configureGQLExtensions(e, dct, queryRec, replayLogger)
 	})
 
@@ -169,8 +169,8 @@ func New(settings config.Settings) (*App, error) {
 	)
 
 	return &App{
-		Handler:       serverHandler,
-		MCPHandler:    mcpAuthHandler,
+		Handler:       limitBody(serverHandler),
+		MCPHandler:    limitBody(mcpAuthHandler),
 		QueryRecorder: queryRec,
 		cleanup: func() {
 			// TODO add cleanup logic for closing connections
@@ -200,6 +200,8 @@ func newVinVCServiceFromSettings(settings config.Settings) (*vc.Repository, erro
 
 func newServer(es graphql.ExecutableSchema) *handler.Server {
 	srv := handler.New(es)
+	srv.SetParserTokenLimit(maxQueryTokens)
+	srv.SetValidationRulesFn(cappedValidationRules)
 
 	// No Websocket transport: the schema has no Subscription type, so a socket
 	// would only hold a connection open. No MultipartForm: the schema has no
@@ -210,6 +212,18 @@ func newServer(es graphql.ExecutableSchema) *handler.Server {
 	// srv.SetQueryCache(graphql.NoCache[*ast.QueryDocument]{})
 
 	return srv
+}
+
+// newMCPExecutor builds the MCP executor with the same parser and validation
+// limits as the HTTP server; configure (may be nil) adds the shared extensions.
+func newMCPExecutor(es graphql.ExecutableSchema, configure func(*executor.Executor)) mcpserver.GraphQLExecutor {
+	return mcpserver.NewGQLGenExecutor(es, func(e *executor.Executor) {
+		e.SetParserTokenLimit(maxQueryTokens)
+		e.SetDefaultRulesFn(cappedValidationRules)
+		if configure != nil {
+			configure(e)
+		}
+	})
 }
 
 // maskRawErrors keeps raw resolver and directive errors (ClickHouse, gRPC and
