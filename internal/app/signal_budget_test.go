@@ -59,7 +59,7 @@ func TestAliasedSignalsRootsShareTheSizeCap(t *testing.T) {
 			`b: signals(tokenId: 1, interval: "1m", from: "2026-12-17T00:00:00Z", to: "2026-12-18T00:00:00Z") { timestamp speed(agg: AVG) } }`
 		b, err := json.Marshal(map[string]string{"query": q})
 		require.NoError(t, err)
-		req := httptest.NewRequest(http.MethodPost, "/query", strings.NewReader(string(b)))
+		req := withFullClaim(httptest.NewRequest(http.MethodPost, "/query", strings.NewReader(string(b))))
 		req.Header.Set("Content-Type", "application/json")
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
