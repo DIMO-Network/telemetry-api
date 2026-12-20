@@ -757,7 +757,9 @@ func repeatWithSep(s string, count int, sep string) string {
 }
 
 func aggTableEntry(ft FieldType, index int, name string) string {
-	escaped := strings.ReplaceAll(name, "'", "\\'")
+	// Escape backslashes before quotes: escaping only quotes lets "\'" close the literal.
+	escaped := strings.ReplaceAll(name, `\`, `\\`)
+	escaped = strings.ReplaceAll(escaped, "'", "\\'")
 	return fmt.Sprintf("(%d, %d, '%s')", ft, index, escaped)
 }
 

@@ -103,3 +103,18 @@ func TestLocationAggExprPreferFix(t *testing.T) {
 		locationAggExpr(v, ts, model.LocationAggregationLast, true))
 	require.Equal(t, locationAggExpr(v, ts, model.LocationAggregationAvg, false), locationAggExpr(v, ts, model.LocationAggregationAvg, true))
 }
+
+func TestAggTableEntryEscaping(t *testing.T) {
+	cases := map[string]string{
+		"speed": `(1, 0, 'speed')`,
+		"a'b":   `(1, 0, 'a\'b')`,
+		`a\b`:   `(1, 0, 'a\\b')`,
+		`a\'b`:  `(1, 0, 'a\\\'b')`,
+		`a\\'b`: `(1, 0, 'a\\\\\'b')`,
+	}
+	for in, want := range cases {
+		if got := aggTableEntry(FieldType(1), 0, in); got != want {
+			t.Errorf("aggTableEntry(%q) = %s, want %s", in, got, want)
+		}
+	}
+}
