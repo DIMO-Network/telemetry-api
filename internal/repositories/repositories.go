@@ -16,6 +16,7 @@ import (
 	"github.com/DIMO-Network/server-garage/pkg/gql/errorhandler"
 	"github.com/DIMO-Network/telemetry-api/internal/config"
 	"github.com/DIMO-Network/telemetry-api/internal/graph/model"
+	"github.com/DIMO-Network/telemetry-api/internal/opbudget"
 	"github.com/DIMO-Network/telemetry-api/internal/service/ch"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/uber/h3-go/v4"
@@ -111,11 +112,12 @@ func (r *Repository) GetSignal(ctx context.Context, aggArgs *model.AggregatedSig
 	// no value for it, so the size grows with buckets × requested fields.
 	emptyBucketBytes := emptySignalBucketJSONBytes(aggArgs)
 	estimatedBytes := 0
+	size := newResponseMeter(ctx, r.maxSignalResponseBytes)
 	var numBuf []byte
 
 	for _, signal := range signals {
 		if !lastTS.Equal(signal.Timestamp) {
-			if estimatedBytes > r.maxSignalResponseBytes {
+			if size.over(estimatedBytes) {
 				return nil, errorhandler.NewBadRequestError(ctx, signalResponseTooLarge(r.maxSignalResponseBytes))
 			}
 			estimatedBytes += emptyBucketBytes
@@ -154,11 +156,35 @@ func (r *Repository) GetSignal(ctx context.Context, aggArgs *model.AggregatedSig
 			return nil, fmt.Errorf("scanned a row with unrecognized type number %d", signal.SignalType)
 		}
 	}
-	if estimatedBytes > r.maxSignalResponseBytes {
+	if size.over(estimatedBytes) {
 		return nil, errorhandler.NewBadRequestError(ctx, signalResponseTooLarge(r.maxSignalResponseBytes))
 	}
 
 	return allAggs, nil
+}
+
+// responseMeter checks the estimated JSON of one signals response against the
+// size cap. With a budget in ctx it charges the operation, so aliased signals
+// roots share the cap; without one the cap holds per call.
+type responseMeter struct {
+	limit   int
+	budget  *opbudget.Budget
+	charged int
+}
+
+func newResponseMeter(ctx context.Context, limit int) *responseMeter {
+	return &responseMeter{limit: limit, budget: opbudget.From(ctx)}
+}
+
+// over reports whether a response estimated at bytes so far, or the
+// operation it belongs to, has passed the cap.
+func (m *responseMeter) over(bytes int) bool {
+	total := int64(bytes)
+	if m.budget != nil {
+		total = m.budget.AddBytes(int64(bytes - m.charged))
+		m.charged = bytes
+	}
+	return total > int64(m.limit)
 }
 
 // JSON sizes gqlgen writes for a signals response; the estimate matches the

@@ -248,12 +248,14 @@ type gqlExtensionTarget interface {
 }
 
 // configureGQLExtensions applies the extension set shared by the HTTP GraphQL
-// server and the MCP executor: complexity limit, introspection, metrics,
+// server and the MCP executor: complexity limit, the per-operation signals
+// budget, introspection, metrics,
 // error masking and shaping, DCX credit tracking, and query recording. Keeping both paths
 // on one list means MCP tool calls are billed and limited exactly like
 // regular GraphQL requests.
 func configureGQLExtensions(srv gqlExtensionTarget, dct *dtcmiddleware.DCT, queryRec *queryRecorder.QueryRecorder, replayLogger *queryRecorder.ReplayLogger) {
 	srv.Use(extension.FixedComplexityLimit(100))
+	srv.Use(signalsBudget{})
 	srv.Use(extension.Introspection{})
 	srv.Use(metrics.Tracer{})
 	srv.Use(maskRawErrors)

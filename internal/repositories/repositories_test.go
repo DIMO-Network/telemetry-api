@@ -14,6 +14,7 @@ import (
 	"github.com/DIMO-Network/server-garage/pkg/gql/errorhandler"
 	"github.com/DIMO-Network/telemetry-api/internal/config"
 	"github.com/DIMO-Network/telemetry-api/internal/graph/model"
+	"github.com/DIMO-Network/telemetry-api/internal/opbudget"
 	"github.com/DIMO-Network/telemetry-api/internal/repositories"
 	"github.com/DIMO-Network/telemetry-api/internal/service/ch"
 	"github.com/ethereum/go-ethereum/common"
@@ -300,6 +301,61 @@ func TestGetSignalResponseTooLarge(t *testing.T) {
 			require.Contains(t, gqlErr.Message, "use the Fetch API (fetch-api.dimo.zone) for bulk data")
 		})
 	}
+}
+
+// Aliased signals roots resolve as separate GetSignal calls in one operation;
+// they share the response size cap.
+func TestGetSignalResponseSizeSharedByTheOperation(t *testing.T) {
+	ts := time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)
+	rows := func(buckets int) []*ch.AggSignal {
+		out := make([]*ch.AggSignal, buckets)
+		for i := range out {
+			out[i] = &ch.AggSignal{SignalType: ch.FloatType, SignalIndex: 0, Timestamp: ts.Add(time.Duration(i) * time.Minute), ValueNumber: 1}
+		}
+		return out
+	}
+	args := &model.AggregatedSignalArgs{
+		SignalArgs: model.SignalArgs{TokenID: 1},
+		FromTS:     ts,
+		ToTS:       ts.Add(24 * time.Hour),
+		Interval:   time.Minute.Microseconds(),
+		FloatArgs:  []model.FloatSignalArgs{{Name: vss.FieldSpeed, Agg: model.FloatAggregationAvg, Alias: "speed"}},
+	}
+	// A bucket is 47 bytes (see TestGetSignalResponseTooLarge); the cap fits 10.
+	const bucketBytes = 47
+	settings := baseSettings
+	settings.MaxSignalResponseBytes = 10 * bucketBytes
+
+	t.Run("one operation", func(t *testing.T) {
+		mocks := setupMocks(t)
+		mocks.CHService.EXPECT().GetAggregatedSignals(gomock.Any(), gomock.Any(), args).Return(rows(6), nil).Times(2)
+		repo, err := repositories.NewRepository(mocks.CHService, settings)
+		require.NoError(t, err)
+
+		ctx := opbudget.With(context.Background())
+		first, err := repo.GetSignal(ctx, args)
+		require.NoError(t, err)
+		require.Len(t, first, 6)
+		second, err := repo.GetSignal(ctx, args)
+		require.Nil(t, second)
+		var gqlErr *gqlerror.Error
+		require.ErrorAs(t, err, &gqlErr)
+		require.Equal(t, errorhandler.CodeBadRequest, gqlErr.Extensions["code"])
+		require.Contains(t, gqlErr.Message, "query response would be over 0.00047 MB of JSON")
+	})
+
+	t.Run("separate operations", func(t *testing.T) {
+		mocks := setupMocks(t)
+		mocks.CHService.EXPECT().GetAggregatedSignals(gomock.Any(), gomock.Any(), args).Return(rows(6), nil).Times(2)
+		repo, err := repositories.NewRepository(mocks.CHService, settings)
+		require.NoError(t, err)
+
+		for range 2 {
+			result, err := repo.GetSignal(opbudget.With(context.Background()), args)
+			require.NoError(t, err)
+			require.Len(t, result, 6)
+		}
+	})
 }
 
 func TestGetSignalLatest(t *testing.T) {
