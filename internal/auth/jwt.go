@@ -71,7 +71,13 @@ func AddClaimHandler(next http.Handler, vehicleAddr common.Address) http.Handler
 			return
 		}
 		// add the custom claims to the context under a new custom key
-		r = r.Clone(context.WithValue(r.Context(), TelemetryClaimContextKey{}, telClaim))
+		ctx := context.WithValue(r.Context(), TelemetryClaimContextKey{}, telClaim)
+		// Keep the validated raw token too, so internal gRPC calls made for this
+		// request (fetch-api) can forward it and be held to what it grants.
+		if raw, err := jwtmiddleware.AuthHeaderTokenExtractor(r); err == nil && raw != "" {
+			ctx = WithBearerToken(ctx, raw)
+		}
+		r = r.Clone(ctx)
 		next.ServeHTTP(w, r)
 	})
 }
@@ -93,4 +99,17 @@ func GetValidatedClaims(ctx context.Context) (*validator.ValidatedClaims, bool) 
 func ErrorHandler(w http.ResponseWriter, r *http.Request, err error) {
 	zerolog.Ctx(r.Context()).Error().Err(err).Msg("error validating token")
 	jwtmiddleware.DefaultErrorHandler(w, r, err)
+}
+
+type bearerTokenKey struct{}
+
+// WithBearerToken returns ctx carrying the caller's raw, already validated JWT.
+func WithBearerToken(ctx context.Context, token string) context.Context {
+	return context.WithValue(ctx, bearerTokenKey{}, token)
+}
+
+// BearerToken returns the caller's raw JWT stored by AddClaimHandler, or "".
+func BearerToken(ctx context.Context) string {
+	tok, _ := ctx.Value(bearerTokenKey{}).(string)
+	return tok
 }

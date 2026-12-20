@@ -8,11 +8,13 @@ import (
 
 	"github.com/DIMO-Network/cloudevent"
 	pb "github.com/DIMO-Network/fetch-api/pkg/grpc"
+	"github.com/DIMO-Network/telemetry-api/internal/auth"
 	"github.com/DIMO-Network/telemetry-api/internal/config"
 	"github.com/ethereum/go-ethereum/common"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 )
 
@@ -83,7 +85,10 @@ func (c *FetchAPIService) getClient() (pb.FetchServiceClient, error) {
 	var err error
 	c.once.Do(func() {
 		var conn *grpc.ClientConn
-		conn, err = grpc.NewClient(c.fetchGRPCAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+		conn, err = grpc.NewClient(c.fetchGRPCAddr,
+			grpc.WithTransportCredentials(insecure.NewCredentials()),
+			grpc.WithUnaryInterceptor(ForwardBearerToken),
+		)
 		if err != nil {
 			err = fmt.Errorf("failed to connect to Fetch API gRPC server: %w", err)
 			return
@@ -91,4 +96,14 @@ func (c *FetchAPIService) getClient() (pb.FetchServiceClient, error) {
 		c.client = pb.NewFetchServiceClient(conn)
 	})
 	return c.client, err
+}
+
+// ForwardBearerToken sends the caller's JWT (stored in ctx by auth.AddClaimHandler)
+// to fetch-api as authorization metadata. fetch-api checks every request against
+// the token, so telemetry-api can only read what the caller's token grants.
+func ForwardBearerToken(ctx context.Context, method string, req, reply any, cc *grpc.ClientConn, invoker grpc.UnaryInvoker, opts ...grpc.CallOption) error {
+	if tok := auth.BearerToken(ctx); tok != "" {
+		ctx = metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+tok)
+	}
+	return invoker(ctx, method, req, reply, cc, opts...)
 }
