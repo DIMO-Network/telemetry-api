@@ -12,6 +12,7 @@ import (
 	"github.com/DIMO-Network/model-garage/pkg/vss"
 	"github.com/DIMO-Network/telemetry-api/internal/config"
 	"github.com/DIMO-Network/telemetry-api/internal/graph/model"
+	"github.com/DIMO-Network/telemetry-api/internal/opbudget"
 	"github.com/aarondl/sqlboiler/v4/queries/qm"
 	"github.com/prometheus/client_golang/prometheus"
 )
@@ -261,8 +262,11 @@ func (s *Service) getAggSignals(ctx context.Context, stmt string, args []any) ([
 		return nil, fmt.Errorf("failed querying clickhouse: %w", err)
 	}
 	signals := []*AggSignal{}
+	// Inside a GraphQL operation the cap holds for the whole operation, so
+	// aliased signals roots share it; elsewhere it holds per call.
+	budget := opbudget.From(ctx)
 	for rows.Next() {
-		if s.maxDataPoints > 0 && len(signals) >= s.maxDataPoints {
+		if s.overDataPointCap(budget, len(signals)) {
 			cancel()
 			_ = rows.Close()
 			return nil, &TooManyDataPointsError{Limit: s.maxDataPoints}
@@ -280,6 +284,21 @@ func (s *Service) getAggSignals(ctx context.Context, stmt string, args []any) ([
 		return nil, fmt.Errorf("clickhouse row error: %w", rows.Err())
 	}
 	return signals, nil
+}
+
+// overDataPointCap counts one more row, read after rowsSoFar rows of this
+// call, and reports whether it passes the data point cap. With a budget the
+// row is charged to the operation, so the cap holds across its aliased
+// signals roots; without one the cap holds per call.
+func (s *Service) overDataPointCap(budget *opbudget.Budget, rowsSoFar int) bool {
+	if s.maxDataPoints <= 0 {
+		return false
+	}
+	n := int64(rowsSoFar + 1)
+	if budget != nil {
+		n = budget.AddRows(1)
+	}
+	return n > int64(s.maxDataPoints)
 }
 
 // GetAvailableSignals returns a slice of available signals from the ClickHouse database.
