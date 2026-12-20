@@ -28,15 +28,18 @@ func callerPermissions(ctx context.Context) []string {
 	return claim.Permissions
 }
 
-// checkSegmentSignalRequests rejects a signal request for a known signal the caller lacks privileges for.
-// Unknown names are left to the repository, as before: they match no stored signal.
+// checkSegmentSignalRequests rejects a signal request for an unknown signal, or for a known signal the caller lacks
+// privileges for. Only names of real signals may reach the query builder.
 func checkSegmentSignalRequests(ctx context.Context, reqs []*model.SegmentSignalRequest, permissions []string) error {
 	for _, req := range reqs {
 		if req == nil {
 			continue
 		}
 		required, known := model.SignalPrivileges[req.Name]
-		if !known || hasPrivilegesForSignal(req.Name, permissions) {
+		if !known {
+			return errorhandler.NewBadRequestErrorWithMsg(ctx, nil, fmt.Sprintf("unknown signal %q in signalRequests", req.Name))
+		}
+		if hasPrivilegesForSignal(req.Name, permissions) {
 			continue
 		}
 		var missing []string

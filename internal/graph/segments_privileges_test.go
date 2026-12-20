@@ -30,9 +30,12 @@ func TestCheckSegmentSignalRequests(t *testing.T) {
 	unknown := &model.SegmentSignalRequest{Name: "notASignal", Agg: model.FloatAggregationAvg}
 
 	require.NoError(t, checkSegmentSignalRequests(ctx, nil, approxOnly))
-	require.NoError(t, checkSegmentSignalRequests(ctx, []*model.SegmentSignalRequest{speed, unknown, nil}, approxOnly))
+	require.NoError(t, checkSegmentSignalRequests(ctx, []*model.SegmentSignalRequest{speed, nil}, approxOnly))
 
-	err := checkSegmentSignalRequests(ctx, []*model.SegmentSignalRequest{speed, altitude}, approxOnly)
+	err := checkSegmentSignalRequests(ctx, []*model.SegmentSignalRequest{speed, unknown}, approxOnly)
+	require.EqualError(t, err, `input: unknown signal "notASignal" in signalRequests`)
+
+	err = checkSegmentSignalRequests(ctx, []*model.SegmentSignalRequest{speed, altitude}, approxOnly)
 	require.EqualError(t, err, "input: unauthorized: missing required privilege(s) privilege:GetLocationHistory for signal currentLocationAltitude in signalRequests")
 
 	full := append([]string{tokenclaims.PermissionGetLocationHistory}, approxOnly...)
