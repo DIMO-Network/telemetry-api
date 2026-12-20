@@ -8,6 +8,7 @@ import (
 	"github.com/99designs/gqlgen/graphql"
 	"github.com/DIMO-Network/model-garage/pkg/vss"
 	"github.com/DIMO-Network/server-garage/pkg/gql/errorhandler"
+	"github.com/DIMO-Network/telemetry-api/internal/auth"
 	"github.com/DIMO-Network/telemetry-api/internal/graph/model"
 )
 
@@ -29,10 +30,22 @@ func aggregationArgsFromContext(ctx context.Context, tokenID int, interval strin
 		Interval: intervalInt,
 	}
 
+	// Only query signals the caller may read. The field directives null an
+	// unauthorized field afterwards, but its filter would still shape the query,
+	// and which buckets come back would reveal the hidden values (for example an
+	// inCircle filter on exact location under an approximate-only token).
+	var permissions []string
+	if claim, ok := ctx.Value(auth.TelemetryClaimContextKey{}).(*auth.TelemetryClaim); ok && claim != nil {
+		permissions = claim.Permissions
+	}
+
 	fields := graphql.CollectFieldsCtx(ctx, nil)
 	parentCtx := graphql.GetFieldContext(ctx)
 	for _, field := range fields {
 		if !isSignal(field) || !hasAggregations(field) {
+			continue
+		}
+		if !hasPrivilegesForSignal(field.Name, permissions) {
 			continue
 		}
 		child, err := parentCtx.Child(ctx, field)

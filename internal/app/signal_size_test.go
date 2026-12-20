@@ -12,11 +12,13 @@ import (
 
 	"github.com/99designs/gqlgen/graphql"
 	"github.com/DIMO-Network/model-garage/pkg/vss"
+	"github.com/DIMO-Network/telemetry-api/internal/auth"
 	"github.com/DIMO-Network/telemetry-api/internal/config"
 	"github.com/DIMO-Network/telemetry-api/internal/graph"
 	"github.com/DIMO-Network/telemetry-api/internal/graph/model"
 	"github.com/DIMO-Network/telemetry-api/internal/repositories"
 	"github.com/DIMO-Network/telemetry-api/internal/service/ch"
+	"github.com/DIMO-Network/token-exchange-api/pkg/tokenclaims"
 	"github.com/stretchr/testify/require"
 )
 
@@ -61,12 +63,20 @@ func signalsServer(t *testing.T, fake sizeFakeCH, maxBytes int) http.Handler {
 	return newServer(graph.NewExecutableSchema(cfg))
 }
 
+// withFullClaim adds a claim with location and non-location privileges:
+// signals only queries the fields the claim may read.
+func withFullClaim(req *http.Request) *http.Request {
+	claim := &auth.TelemetryClaim{}
+	claim.Permissions = []string{tokenclaims.PermissionGetNonLocationHistory, tokenclaims.PermissionGetLocationHistory}
+	return req.WithContext(context.WithValue(req.Context(), auth.TelemetryClaimContextKey{}, claim))
+}
+
 func postSignals(t *testing.T, h http.Handler, selection string) (int, string) {
 	t.Helper()
 	q := `{ signals(tokenId: 1, interval: "1m", from: "2026-12-17T00:00:00Z", to: "2026-12-18T00:00:00Z") { timestamp ` + selection + ` } }`
 	body, err := json.Marshal(map[string]string{"query": q})
 	require.NoError(t, err)
-	req := httptest.NewRequest(http.MethodPost, "/query", strings.NewReader(string(body)))
+	req := withFullClaim(httptest.NewRequest(http.MethodPost, "/query", strings.NewReader(string(body))))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
