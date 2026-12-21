@@ -4,6 +4,10 @@ on:
     tags:
       - v*
 
+# The last step commits the new image tag to the chart on main.
+permissions:
+  contents: write
+
 jobs:
   build_test:
     name: buildpush

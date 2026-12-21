@@ -6,6 +6,9 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
   install-tools:
     if: "!contains(github.event.head_commit.message, 'Merge pull request')"
