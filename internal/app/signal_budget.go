@@ -8,8 +8,9 @@ import (
 )
 
 // signalsBudget gives every operation its own opbudget.Budget, so the
-// signals data point and response size caps hold for the whole operation:
-// aliasing many signals root fields in one request does not multiply them.
+// signals data point and response size caps and the events cap hold for the
+// whole operation: aliasing many root fields in one request does not multiply
+// them.
 type signalsBudget struct{}
 
 var _ interface {

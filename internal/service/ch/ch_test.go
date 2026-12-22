@@ -16,6 +16,7 @@ import (
 	"github.com/DIMO-Network/model-garage/pkg/vss"
 	"github.com/DIMO-Network/telemetry-api/internal/config"
 	"github.com/DIMO-Network/telemetry-api/internal/graph/model"
+	"github.com/DIMO-Network/telemetry-api/internal/opbudget"
 	"github.com/stretchr/testify/suite"
 )
 
@@ -1220,6 +1221,28 @@ func (c *CHServiceTestSuite) TestGetEvents() {
 
 	from := baseTime.Add(-time.Minute)
 	to := baseTime.Add(15 * time.Minute)
+
+	c.Run("event cap", func() {
+		atCap := *c.chService
+		atCap.maxEvents = 3
+		result, err := atCap.GetEvents(ctx, subject, from, to, nil)
+		c.Require().NoError(err)
+		c.Require().Len(result, 3)
+
+		overCap := *c.chService
+		overCap.maxEvents = 2
+		result, err = overCap.GetEvents(ctx, subject, from, to, nil)
+		c.Require().Nil(result)
+		c.Require().True(IsTooManyEvents(err), "got %v", err)
+
+		// Two events fields in one operation share the cap.
+		atCap.maxEvents = 5
+		opCtx := opbudget.With(ctx)
+		_, err = atCap.GetEvents(opCtx, subject, from, to, nil)
+		c.Require().NoError(err)
+		_, err = atCap.GetEvents(opCtx, subject, from, to, nil)
+		c.Require().True(IsTooManyEvents(err), "got %v", err)
+	})
 
 	c.Run("all events for subject and time range", func() {
 		result, err := c.chService.GetEvents(ctx, subject, from, to, nil)

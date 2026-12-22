@@ -1,7 +1,7 @@
-// Package opbudget carries one GraphQL operation's signals budget in its
-// context. One operation can alias many signals root fields, which resolve
-// concurrently; the data point and response size caps draw from this shared
-// budget so they hold per operation, not per field. Code that finds no budget
+// Package opbudget carries one GraphQL operation's signals and events budget
+// in its context. One operation can alias many root fields, which resolve
+// concurrently; the data point, response size and event caps draw from this
+// shared budget so they hold per operation, not per field. Code that finds no budget
 // in its context applies the caps per call.
 package opbudget
 
@@ -12,8 +12,9 @@ import (
 
 // Budget counts what one operation has spent so far.
 type Budget struct {
-	rows  atomic.Int64
-	bytes atomic.Int64
+	rows   atomic.Int64
+	bytes  atomic.Int64
+	events atomic.Int64
 }
 
 type ctxKey struct{}
@@ -31,6 +32,9 @@ func From(ctx context.Context) *Budget {
 
 // AddRows adds n data points and returns the operation's total.
 func (b *Budget) AddRows(n int64) int64 { return b.rows.Add(n) }
+
+// AddEvents adds n events and returns the operation's total.
+func (b *Budget) AddEvents(n int64) int64 { return b.events.Add(n) }
 
 // AddBytes adds n bytes of estimated response JSON and returns the
 // operation's total.

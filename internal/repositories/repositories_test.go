@@ -238,6 +238,25 @@ func TestGetSignalTooManyDataPoints(t *testing.T) {
 	require.Contains(t, gqlErr.Message, "use the Fetch API (fetch-api.dimo.zone) for bulk data")
 }
 
+// Passing the event cap reaches the caller as a bad request that says how to
+// narrow the query, not as a masked internal error.
+func TestGetEventsTooMany(t *testing.T) {
+	mocks := setupMocks(t)
+	mocks.CHService.EXPECT().
+		GetEvents(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(nil, fmt.Errorf("wrapped: %w", &ch.TooManyEventsError{Limit: 10_000}))
+
+	repo, err := repositories.NewRepository(mocks.CHService, baseSettings)
+	require.NoError(t, err)
+	now := time.Now()
+	result, err := repo.GetEvents(context.Background(), 1, now.Add(-time.Hour), now, nil)
+	require.Nil(t, result)
+	var gqlErr *gqlerror.Error
+	require.ErrorAs(t, err, &gqlErr)
+	require.Equal(t, errorhandler.CodeBadRequest, gqlErr.Extensions["code"])
+	require.Contains(t, gqlErr.Message, "more than 10000 events")
+}
+
 // The response size cap counts every requested field of every bucket, nulls
 // included, and refuses a response once its JSON estimate passes the limit.
 func TestGetSignalResponseTooLarge(t *testing.T) {
