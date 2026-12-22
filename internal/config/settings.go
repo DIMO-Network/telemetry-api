@@ -47,6 +47,9 @@ type Settings struct {
 	// MaxSignalResponseBytes caps the estimated JSON size of one signals
 	// response. Unset or 0 means DefaultMaxSignalResponseBytes.
 	MaxSignalResponseBytes int `yaml:"MAX_SIGNAL_RESPONSE_BYTES"`
+	// MaxEvents caps the events one operation may read, shared by all of its
+	// events fields. Unset or 0 means DefaultMaxEvents.
+	MaxEvents int `yaml:"MAX_EVENTS"`
 }
 
 const (
@@ -69,6 +72,8 @@ const (
 	// when MAX_SIGNAL_RESPONSE_BYTES is unset: 10 MB of JSON. Bulk exports
 	// belong on the Fetch API.
 	DefaultMaxSignalResponseBytes = 10_000_000
+	// DefaultMaxEvents is the events row cap used when MAX_EVENTS is unset.
+	DefaultMaxEvents = 10_000
 )
 
 // SignalBucketLimit returns the effective cap on buckets per signals query.
@@ -94,6 +99,14 @@ func (s Settings) SignalResponseByteLimit() int {
 		return DefaultMaxSignalResponseBytes
 	}
 	return s.MaxSignalResponseBytes
+}
+
+// EventLimit returns the effective cap on events read per operation.
+func (s Settings) EventLimit() int {
+	if s.MaxEvents <= 0 {
+		return DefaultMaxEvents
+	}
+	return s.MaxEvents
 }
 
 // SubjectRateLimit returns the validated per-subject requests-per-second and

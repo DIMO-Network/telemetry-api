@@ -393,6 +393,9 @@ func (r *Repository) GetEvents(ctx context.Context, tokenID int, from, to time.T
 	}.String()
 	allEvents, err := r.chService.GetEvents(ctx, subject, from, to, filter)
 	if err != nil {
+		if ch.IsTooManyEvents(err) {
+			return nil, errorhandler.NewBadRequestError(ctx, err)
+		}
 		return nil, handleDBError(ctx, err)
 	}
 	retEvents := make([]*model.Event, len(allEvents))

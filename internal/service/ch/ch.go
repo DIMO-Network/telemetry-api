@@ -45,6 +45,22 @@ func IsTooManyDataPoints(err error) bool {
 	return errors.As(err, &tooMany)
 }
 
+// TooManyEventsError is returned when an operation's events queries match
+// more rows than the configured cap.
+type TooManyEventsError struct {
+	Limit int
+}
+
+func (e *TooManyEventsError) Error() string {
+	return fmt.Sprintf("request returns more than %d events: use a shorter time range or filter by event name or source", e.Limit)
+}
+
+// IsTooManyEvents reports whether err is a TooManyEventsError.
+func IsTooManyEvents(err error) bool {
+	var tooMany *TooManyEventsError
+	return errors.As(err, &tooMany)
+}
+
 // Service is a ClickHouse service that interacts with the ClickHouse database.
 type Service struct {
 	conn clickhouse.Conn
@@ -52,6 +68,8 @@ type Service struct {
 	// It bounds memory while rows stream in; the response size cap in the
 	// repository is the limit callers normally hit.
 	maxDataPoints int
+	// maxEvents caps the rows read by the events queries of one operation.
+	maxEvents int
 }
 
 // NewService creates a new ClickHouse service.
@@ -86,7 +104,7 @@ func NewService(settings config.Settings) (*Service, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to ping clickhouse: %w", err)
 	}
-	return &Service{conn: conn, maxDataPoints: settings.SignalDataPointLimit()}, nil
+	return &Service{conn: conn, maxDataPoints: settings.SignalDataPointLimit(), maxEvents: settings.EventLimit()}, nil
 }
 
 func getMaxExecutionTime(maxRequestDuration string) (int, error) {
@@ -392,6 +410,9 @@ func (s *Service) GetEventSummaries(ctx context.Context, subject string) ([]*Eve
 	return result, nil
 }
 
+// GetEvents returns the subject's events in [from, to), newest first. It
+// returns a TooManyEventsError rather than a truncated list when the
+// operation passes the event cap.
 func (s *Service) GetEvents(ctx context.Context, subject string, from, to time.Time, filter *model.EventFilter) ([]*vss.Event, error) {
 	mods := []qm.QueryMod{
 		qm.Select(vss.EventNameCol, vss.EventSourceCol, vss.EventTimestampCol, vss.EventDurationNsCol, vss.EventMetadataCol, vss.EventTagsCol),
@@ -402,14 +423,23 @@ func (s *Service) GetEvents(ctx context.Context, subject string, from, to time.T
 		qm.OrderBy(vss.EventTimestampCol + " DESC"),
 	}
 	mods = appendEventFilterMods(mods, filter)
+	if s.maxEvents > 0 {
+		// One row over the cap is enough to tell that it was passed.
+		mods = append(mods, qm.Limit(s.maxEvents+1))
+	}
 	stmt, args := newQuery(mods...)
 
+	budget := opbudget.From(ctx)
 	rows, err := s.conn.Query(ctx, stmt, args...)
 	if err != nil {
 		return nil, fmt.Errorf("failed querying clickhouse for events: %w", err)
 	}
 	events := []*vss.Event{}
 	for rows.Next() {
+		if s.overEventCap(budget, len(events)) {
+			_ = rows.Close()
+			return nil, &TooManyEventsError{Limit: s.maxEvents}
+		}
 		var event vss.Event
 		err := rows.Scan(&event.Data.Name, &event.Source, &event.Data.Timestamp, &event.Data.DurationNs, &event.Data.Metadata, &event.Tags)
 		if err != nil {
@@ -423,6 +453,20 @@ func (s *Service) GetEvents(ctx context.Context, subject string, from, to time.T
 		return nil, fmt.Errorf("clickhouse event row error: %w", rows.Err())
 	}
 	return events, nil
+}
+
+// overEventCap counts one more event, read after eventsSoFar events of this
+// call, and reports whether it passes the event cap. With a budget the cap
+// holds across the operation's events fields; without one it holds per call.
+func (s *Service) overEventCap(budget *opbudget.Budget, eventsSoFar int) bool {
+	if s.maxEvents <= 0 {
+		return false
+	}
+	n := int64(eventsSoFar + 1)
+	if budget != nil {
+		n = budget.AddEvents(1)
+	}
+	return n > int64(s.maxEvents)
 }
 
 // GetEventCounts returns event counts by name in the given time range.

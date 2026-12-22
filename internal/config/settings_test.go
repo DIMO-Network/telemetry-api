@@ -57,3 +57,9 @@ func TestSignalResponseByteLimit(t *testing.T) {
 		t.Fatalf("override: got %d, want 2000", got)
 	}
 }
+
+func TestEventLimit(t *testing.T) {
+	require.Equal(t, 10_000, Settings{}.EventLimit())
+	require.Equal(t, DefaultMaxEvents, Settings{MaxEvents: -1}.EventLimit())
+	require.Equal(t, 500, Settings{MaxEvents: 500}.EventLimit())
+}

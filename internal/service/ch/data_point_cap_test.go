@@ -30,3 +30,18 @@ func TestOverDataPointCapDisabled(t *testing.T) {
 	s := &Service{}
 	require.False(t, s.overDataPointCap(nil, 1_000_000))
 }
+
+func TestOverEventCap(t *testing.T) {
+	s := &Service{maxEvents: 3}
+	require.False(t, s.overEventCap(nil, 2), "the third event is at the cap")
+	require.True(t, s.overEventCap(nil, 3), "the fourth event is over it")
+
+	// Two events fields in one operation share the cap, and signals rows do
+	// not count toward it.
+	budget := opbudget.From(opbudget.With(context.Background()))
+	budget.AddRows(100)
+	require.False(t, s.overEventCap(budget, 0))
+	require.False(t, s.overEventCap(budget, 1))
+	require.False(t, s.overEventCap(budget, 0))
+	require.True(t, s.overEventCap(budget, 1))
+}
