@@ -98,7 +98,7 @@ type ComplexityRoot struct {
 	LatestSignal struct {
 		Name          func(childComplexity int) int
 		Timestamp     func(childComplexity int) int
-		Unit          func(childComplexity int) int
+		Units         func(childComplexity int) int
 		ValueLocation func(childComplexity int) int
 		ValueNumber   func(childComplexity int) int
 		ValueString   func(childComplexity int) int
@@ -137,7 +137,7 @@ type ComplexityRoot struct {
 	SignalAggregationValue struct {
 		Agg   func(childComplexity int) int
 		Name  func(childComplexity int) int
-		Unit  func(childComplexity int) int
+		Units func(childComplexity int) int
 		Value func(childComplexity int) int
 	}
 
@@ -785,12 +785,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.LatestSignal.Timestamp(childComplexity), true
-	case "LatestSignal.unit":
-		if e.ComplexityRoot.LatestSignal.Unit == nil {
+	case "LatestSignal.units":
+		if e.ComplexityRoot.LatestSignal.Units == nil {
 			break
 		}
 
-		return e.ComplexityRoot.LatestSignal.Unit(childComplexity), true
+		return e.ComplexityRoot.LatestSignal.Units(childComplexity), true
 	case "LatestSignal.valueLocation":
 		if e.ComplexityRoot.LatestSignal.ValueLocation == nil {
 			break
@@ -1002,12 +1002,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.SignalAggregationValue.Name(childComplexity), true
-	case "SignalAggregationValue.unit":
-		if e.ComplexityRoot.SignalAggregationValue.Unit == nil {
+	case "SignalAggregationValue.units":
+		if e.ComplexityRoot.SignalAggregationValue.Units == nil {
 			break
 		}
 
-		return e.ComplexityRoot.SignalAggregationValue.Unit(childComplexity), true
+		return e.ComplexityRoot.SignalAggregationValue.Units(childComplexity), true
 	case "SignalAggregationValue.value":
 		if e.ComplexityRoot.SignalAggregationValue.Value == nil {
 			break
@@ -3345,8 +3345,8 @@ type Query {
   """
   signalsSnapshot(tokenId: Int!, filter: SignalFilter): SignalsSnapshotResponse
     @requiresVehicleToken
-    @mcpTool(name: "get_signals_snapshot", description: "Get a point-in-time snapshot of all available signals for a vehicle by token ID. Returns every signal the caller has permission to see. Values are bare numbers in the reading's ` + "`" + `unit` + "`" + ` (null when it has none; telemetry_get_schema lists every signal's unit). powertrainFuelSystemAbsoluteLevel is liters, not percent. Each reading is the latest for its signal, so readings can be of different ages: check each timestamp. A 0,0 location means unknown.", selection: "lastSeen signals { name timestamp unit valueNumber valueString valueLocation { latitude longitude hdop } }")
-    @mcpExample(description: "Full snapshot of all signals for a vehicle", query: "query Snapshot($tokenId:Int!) { signalsSnapshot(tokenId:$tokenId) { lastSeen signals { name timestamp unit valueNumber valueString valueLocation { latitude longitude hdop } } } }")
+    @mcpTool(name: "get_signals_snapshot", description: "Get a point-in-time snapshot of all available signals for a vehicle by token ID. Returns every signal the caller has permission to see. Values are bare numbers in the reading's ` + "`" + `units` + "`" + ` (null when it has none; telemetry_get_schema lists every signal's unit). powertrainFuelSystemAbsoluteLevel is liters, not percent. Each reading is the latest for its signal, so readings can be of different ages: check each timestamp. A 0,0 location means unknown.", selection: "lastSeen signals { name timestamp units valueNumber valueString valueLocation { latitude longitude hdop } }")
+    @mcpExample(description: "Full snapshot of all signals for a vehicle", query: "query Snapshot($tokenId:Int!) { signalsSnapshot(tokenId:$tokenId) { lastSeen signals { name timestamp units valueNumber valueString valueLocation { latitude longitude hdop } } } }")
 
   dataSummary(tokenId: Int!, filter: SignalFilter): DataSummary
     @requiresVehicleToken
@@ -3393,8 +3393,8 @@ type LatestSignal {
   valueString: String
   """Present for location-type signals."""
   valueLocation: Location
-  """Unit of the value, e.g. km/h, l, kPa or percent. Null for signals without a unit, such as flags, counts and text."""
-  unit: String
+  """Units of the value, e.g. km/h, l, kPa or percent. Null for signals without a unit, such as flags, counts and text."""
+  units: String
 }
 
 type SignalsSnapshotResponse {
@@ -3514,8 +3514,8 @@ type SignalAggregationValue {
   name: String!
   agg: String!
   value: Float!
-  """Unit of the value, e.g. km/h, l, kPa or percent. Null for signals without a unit, such as flags and counts."""
-  unit: String
+  """Units of the value, e.g. km/h, l, kPa or percent. Null for signals without a unit, such as flags and counts."""
+  units: String
 }
 
 """
@@ -3696,8 +3696,8 @@ extend type Query {
     """
     after: Time
   ): [Segment!]! @requiresVehicleToken @requiresAllOfPrivileges(privileges: [VEHICLE_NON_LOCATION_DATA]) @requiresOneOfPrivilege(privileges: [VEHICLE_ALL_TIME_LOCATION, VEHICLE_APPROXIMATE_LOCATION])
-    @mcpTool(name: "get_trip_segments", description: "Get vehicle trip/activity segments detected using a specified mechanism (frequencyAnalysis, ignitionDetection, changePointDetection, idling, refuel, recharge). Returns start/end locations (approximate if the token only grants approximate location), duration, and optional signal aggregates and event counts. Segments come oldest first and ` + "`" + `limit` + "`" + ` keeps the oldest. ` + "`" + `duration` + "`" + ` is in seconds. Values are bare numbers in the reading's ` + "`" + `unit` + "`" + ` (null when it has none; telemetry_get_schema lists every signal's unit). powertrainFuelSystemAbsoluteLevel is liters, not percent. A 0,0 location means unknown. Maximum date range: 31 days.", selection: "start { timestamp value { latitude longitude } } end { timestamp value { latitude longitude } } duration isOngoing startedBeforeRange signals { name agg value unit } eventCounts { name count }")
-    @mcpExample(description: "Trip segments with start/end locations and signal aggregates", query: "query Trips($tokenId:Int!,$from:Time!,$to:Time!) { segments(tokenId:$tokenId,from:$from,to:$to,mechanism:frequencyAnalysis) { start{timestamp value{latitude longitude}} end{timestamp value{latitude longitude}} duration isOngoing signals{name agg value unit} eventCounts{name count} } }")
+    @mcpTool(name: "get_trip_segments", description: "Get vehicle trip/activity segments detected using a specified mechanism (frequencyAnalysis, ignitionDetection, changePointDetection, idling, refuel, recharge). Returns start/end locations (approximate if the token only grants approximate location), duration, and optional signal aggregates and event counts. Segments come oldest first and ` + "`" + `limit` + "`" + ` keeps the oldest. ` + "`" + `duration` + "`" + ` is in seconds. Values are bare numbers in the reading's ` + "`" + `units` + "`" + ` (null when it has none; telemetry_get_schema lists every signal's unit). powertrainFuelSystemAbsoluteLevel is liters, not percent. A 0,0 location means unknown. Maximum date range: 31 days.", selection: "start { timestamp value { latitude longitude } } end { timestamp value { latitude longitude } } duration isOngoing startedBeforeRange signals { name agg value units } eventCounts { name count }")
+    @mcpExample(description: "Trip segments with start/end locations and signal aggregates", query: "query Trips($tokenId:Int!,$from:Time!,$to:Time!) { segments(tokenId:$tokenId,from:$from,to:$to,mechanism:frequencyAnalysis) { start{timestamp value{latitude longitude}} end{timestamp value{latitude longitude}} duration isOngoing signals{name agg value units} eventCounts{name count} } }")
 
   """
   Returns one record per calendar day in the date range.
@@ -3717,8 +3717,8 @@ extend type Query {
     eventRequests: [SegmentEventRequest!]
     timezone: String
   ): [DailyActivity!]! @requiresVehicleToken @requiresAllOfPrivileges(privileges: [VEHICLE_NON_LOCATION_DATA]) @requiresOneOfPrivilege(privileges: [VEHICLE_ALL_TIME_LOCATION, VEHICLE_APPROXIMATE_LOCATION])
-    @mcpTool(name: "get_daily_activity", description: "Get per-day driving activity summaries for a vehicle. Returns the start and end time of each day, segment count, total active duration, and signal aggregates per day. ` + "`" + `duration` + "`" + ` is in seconds. Values are bare numbers in the reading's ` + "`" + `unit` + "`" + ` (null when it has none; telemetry_get_schema lists every signal's unit). powertrainFuelSystemAbsoluteLevel is liters, not percent. Maximum date range: 31 days.", selection: "start { timestamp } end { timestamp } segmentCount duration signals { name agg value unit } eventCounts { name count }")
-    @mcpExample(description: "Daily activity summaries", query: "query Daily($tokenId:Int!,$from:Time!,$to:Time!) { dailyActivity(tokenId:$tokenId,from:$from,to:$to,mechanism:frequencyAnalysis) { start{timestamp} end{timestamp} segmentCount duration signals{name agg value unit} eventCounts{name count} } }")
+    @mcpTool(name: "get_daily_activity", description: "Get per-day driving activity summaries for a vehicle. Returns the start and end time of each day, segment count, total active duration, and signal aggregates per day. ` + "`" + `duration` + "`" + ` is in seconds. Values are bare numbers in the reading's ` + "`" + `units` + "`" + ` (null when it has none; telemetry_get_schema lists every signal's unit). powertrainFuelSystemAbsoluteLevel is liters, not percent. Maximum date range: 31 days.", selection: "start { timestamp } end { timestamp } segmentCount duration signals { name agg value units } eventCounts { name count }")
+    @mcpExample(description: "Daily activity summaries", query: "query Daily($tokenId:Int!,$from:Time!,$to:Time!) { dailyActivity(tokenId:$tokenId,from:$from,to:$to,mechanism:frequencyAnalysis) { start{timestamp} end{timestamp} segmentCount duration signals{name agg value units} eventCounts{name count} } }")
 }
 
 input SegmentSignalRequest {
@@ -8350,8 +8350,8 @@ func (ec *executionContext) fieldContext_DailyActivity_signals(_ context.Context
 				return ec.fieldContext_SignalAggregationValue_agg(ctx, field)
 			case "value":
 				return ec.fieldContext_SignalAggregationValue_value(ctx, field)
-			case "unit":
-				return ec.fieldContext_SignalAggregationValue_unit(ctx, field)
+			case "units":
+				return ec.fieldContext_SignalAggregationValue_units(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type SignalAggregationValue", field.Name)
 		},
@@ -9060,14 +9060,14 @@ func (ec *executionContext) fieldContext_LatestSignal_valueLocation(_ context.Co
 	return fc, nil
 }
 
-func (ec *executionContext) _LatestSignal_unit(ctx context.Context, field graphql.CollectedField, obj *model.LatestSignal) (ret graphql.Marshaler) {
+func (ec *executionContext) _LatestSignal_units(ctx context.Context, field graphql.CollectedField, obj *model.LatestSignal) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
-		ec.fieldContext_LatestSignal_unit,
+		ec.fieldContext_LatestSignal_units,
 		func(ctx context.Context) (any, error) {
-			return obj.Unit, nil
+			return obj.Units, nil
 		},
 		nil,
 		ec.marshalOString2ᚖstring,
@@ -9076,7 +9076,7 @@ func (ec *executionContext) _LatestSignal_unit(ctx context.Context, field graphq
 	)
 }
 
-func (ec *executionContext) fieldContext_LatestSignal_unit(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_LatestSignal_units(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "LatestSignal",
 		Field:      field,
@@ -10652,8 +10652,8 @@ func (ec *executionContext) fieldContext_Segment_signals(_ context.Context, fiel
 				return ec.fieldContext_SignalAggregationValue_agg(ctx, field)
 			case "value":
 				return ec.fieldContext_SignalAggregationValue_value(ctx, field)
-			case "unit":
-				return ec.fieldContext_SignalAggregationValue_unit(ctx, field)
+			case "units":
+				return ec.fieldContext_SignalAggregationValue_units(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type SignalAggregationValue", field.Name)
 		},
@@ -10812,14 +10812,14 @@ func (ec *executionContext) fieldContext_SignalAggregationValue_value(_ context.
 	return fc, nil
 }
 
-func (ec *executionContext) _SignalAggregationValue_unit(ctx context.Context, field graphql.CollectedField, obj *model.SignalAggregationValue) (ret graphql.Marshaler) {
+func (ec *executionContext) _SignalAggregationValue_units(ctx context.Context, field graphql.CollectedField, obj *model.SignalAggregationValue) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
-		ec.fieldContext_SignalAggregationValue_unit,
+		ec.fieldContext_SignalAggregationValue_units,
 		func(ctx context.Context) (any, error) {
-			return obj.Unit, nil
+			return obj.Units, nil
 		},
 		nil,
 		ec.marshalOString2ᚖstring,
@@ -10828,7 +10828,7 @@ func (ec *executionContext) _SignalAggregationValue_unit(ctx context.Context, fi
 	)
 }
 
-func (ec *executionContext) fieldContext_SignalAggregationValue_unit(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_SignalAggregationValue_units(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "SignalAggregationValue",
 		Field:      field,
@@ -26837,8 +26837,8 @@ func (ec *executionContext) fieldContext_SignalsSnapshotResponse_signals(_ conte
 				return ec.fieldContext_LatestSignal_valueString(ctx, field)
 			case "valueLocation":
 				return ec.fieldContext_LatestSignal_valueLocation(ctx, field)
-			case "unit":
-				return ec.fieldContext_LatestSignal_unit(ctx, field)
+			case "units":
+				return ec.fieldContext_LatestSignal_units(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type LatestSignal", field.Name)
 		},
@@ -29563,8 +29563,8 @@ func (ec *executionContext) _LatestSignal(ctx context.Context, sel ast.Selection
 			out.Values[i] = ec._LatestSignal_valueString(ctx, field, obj)
 		case "valueLocation":
 			out.Values[i] = ec._LatestSignal_valueLocation(ctx, field, obj)
-		case "unit":
-			out.Values[i] = ec._LatestSignal_unit(ctx, field, obj)
+		case "units":
+			out.Values[i] = ec._LatestSignal_units(ctx, field, obj)
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -29971,8 +29971,8 @@ func (ec *executionContext) _SignalAggregationValue(ctx context.Context, sel ast
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "unit":
-			out.Values[i] = ec._SignalAggregationValue_unit(ctx, field, obj)
+		case "units":
+			out.Values[i] = ec._SignalAggregationValue_units(ctx, field, obj)
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}

@@ -16,14 +16,14 @@ func SignalToLatestSignal(signal *vss.Signal) *LatestSignal {
         return &LatestSignal{
             Name:        signal.Data.Name,
             Timestamp:   signal.Data.Timestamp,
-            Unit:        SignalUnit(signal.Data.Name),
+            Units:        SignalUnit(signal.Data.Name),
             ValueNumber: &signal.Data.ValueNumber,
         }
         {{- else if eq .GQLType "Location" }}
         return &LatestSignal{
             Name:      signal.Data.Name,
             Timestamp: signal.Data.Timestamp,
-            Unit:      SignalUnit(signal.Data.Name),
+            Units:      SignalUnit(signal.Data.Name),
             ValueLocation: &Location{
                 Latitude:  signal.Data.ValueLocation.Latitude,
                 Longitude: signal.Data.ValueLocation.Longitude,
@@ -34,7 +34,7 @@ func SignalToLatestSignal(signal *vss.Signal) *LatestSignal {
         return &LatestSignal{
             Name:        signal.Data.Name,
             Timestamp:   signal.Data.Timestamp,
-            Unit:        SignalUnit(signal.Data.Name),
+            Units:        SignalUnit(signal.Data.Name),
             ValueString: &signal.Data.ValueString,
         }
         {{- end }}

@@ -228,7 +228,7 @@ func TestSignalUnitsMatchSchema(t *testing.T) {
 		}
 		signal := &vss.Signal{}
 		signal.Data.Name = field.Name
-		require.Equal(t, want, model.SignalToLatestSignal(signal).Unit, field.Name)
+		require.Equal(t, want, model.SignalToLatestSignal(signal).Units, field.Name)
 	}
 	require.Len(t, model.SignalUnits, withUnit)
 	require.NotZero(t, withUnit)

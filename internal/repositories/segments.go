@@ -464,7 +464,7 @@ func buildSummaryFromAggs(aggs []*ch.AggSignal, floatArgs []model.FloatSignalArg
 				Name:  floatArgs[a.SignalIndex].Name,
 				Agg:   string(floatArgs[a.SignalIndex].Agg),
 				Value: a.ValueNumber,
-				Unit:  model.SignalUnit(floatArgs[a.SignalIndex].Name),
+				Units: model.SignalUnit(floatArgs[a.SignalIndex].Name),
 			})
 		}
 		if a.SignalType == ch.LocType {

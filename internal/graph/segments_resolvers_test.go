@@ -128,7 +128,7 @@ func TestMCPToolsReturnUnitWithReading(t *testing.T) {
 		client.Var("mechanism", "ignitionDetection"),
 		client.Var("signalRequests", []map[string]any{{"name": vss.FieldPowertrainFuelSystemAbsoluteLevel, "agg": "LAST"}}),
 	}
-	wantAgg := []any{map[string]any{"name": vss.FieldPowertrainFuelSystemAbsoluteLevel, "agg": "LAST", "value": 56.0, "unit": "l"}}
+	wantAgg := []any{map[string]any{"name": vss.FieldPowertrainFuelSystemAbsoluteLevel, "agg": "LAST", "value": 56.0, "units": "l"}}
 
 	t.Run("snapshot", func(t *testing.T) {
 		var resp struct {
@@ -141,9 +141,9 @@ func TestMCPToolsReturnUnitWithReading(t *testing.T) {
 		require.Len(t, resp.SignalsSnapshot.Signals, 2)
 		fuel, ignition := resp.SignalsSnapshot.Signals[0], resp.SignalsSnapshot.Signals[1]
 		require.Equal(t, 56.0, fuel["valueNumber"])
-		require.Equal(t, "l", fuel["unit"])
-		require.Contains(t, ignition, "unit")
-		require.Nil(t, ignition["unit"], "a flag has no unit")
+		require.Equal(t, "l", fuel["units"])
+		require.Contains(t, ignition, "units")
+		require.Nil(t, ignition["units"], "a flag has no unit")
 	})
 	t.Run("trip segments", func(t *testing.T) {
 		var resp struct{ Segments []map[string]any }
