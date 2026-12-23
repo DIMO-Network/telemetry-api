@@ -645,7 +645,9 @@ func buildBatchAggInner(valueTable, multiIf string, globalFrom, globalTo time.Ti
 	return "SELECT " + selectList + " FROM " + vss.TableName + " INNER JOIN " + valueTable +
 		" WHERE " + subjectWhere +
 		" AND " + vss.TimestampCol + " >= " + dateTime64Micro(globalFrom) +
-		" AND " + vss.TimestampCol + " < " + dateTime64Micro(globalTo)
+		" AND " + vss.TimestampCol + " < " + dateTime64Micro(globalTo) +
+		// (0, 0) means "no location data", as in getAggQuery.
+		fmt.Sprintf(" AND (%s != %d OR %s.latitude != 0 OR %s.longitude != 0)", signalTypeCol, LocType, vss.ValueLocationCol, vss.ValueLocationCol)
 }
 
 func buildBatchAggOuter(inner string, floatArgs []model.FloatSignalArgs, locationArgs []model.LocationSignalArgs) string {
@@ -855,24 +857,6 @@ func getEventSummariesQuery(subject string) (string, []any) {
 	return newQuery(mods...)
 }
 
-// getEventCountsQuery returns a query that counts events by name in the given time range.
-// If eventNames is non-nil and non-empty, only those names are included; otherwise all names.
-func getEventCountsQuery(subject string, from, to time.Time, eventNames []string) (string, []any) {
-	mods := []qm.QueryMod{
-		qm.Select(vss.EventNameCol + " AS name"),
-		qm.Select("count(*) AS count"),
-		qm.From(vss.EventTableName),
-		qm.Where(eventSubjectWhere, subject),
-		qm.Where(vss.EventTimestampCol + " >= " + dateTime64Micro(from)),
-		qm.Where(vss.EventTimestampCol + " < " + dateTime64Micro(to)),
-		qm.GroupBy(vss.EventNameCol),
-	}
-	if len(eventNames) > 0 {
-		mods = append(mods, qm.WhereIn(vss.EventNameCol+" IN ?", eventNames))
-	}
-	return newQuery(mods...)
-}
-
 // TimeRange is a [From, To) interval for batch event count queries.
 type TimeRange struct {
 	From, To time.Time
@@ -887,7 +871,7 @@ func getEventCountsForRangesQuery(subject string, ranges []TimeRange, eventNames
 	}
 	multiIf := buildSegmentIndexMultiIf(vss.EventTimestampCol, ranges)
 	args := buildEventCountsForRangesArgs(subject, eventNames)
-	innerSelect := buildEventCountsForRangesInner(multiIf, eventNames)
+	innerSelect := buildEventCountsForRangesInner(multiIf, ranges, eventNames)
 	stmt := "SELECT seg_idx, name, count(*) AS count FROM (" + innerSelect + ") WHERE seg_idx >= 0 GROUP BY seg_idx, name"
 	return stmt, args
 }
@@ -905,8 +889,20 @@ func buildEventCountsForRangesArgs(subject string, eventNames []string) []any {
 	return args
 }
 
-func buildEventCountsForRangesInner(multiIf string, eventNames []string) string {
-	inner := "SELECT " + multiIf + ", " + vss.EventNameCol + " AS name FROM " + vss.EventTableName + " PREWHERE " + eventSubjectWhere
+func buildEventCountsForRangesInner(multiIf string, ranges []TimeRange, eventNames []string) string {
+	// Bound the scan: otherwise it reads the subject's whole event history.
+	from, to := ranges[0].From, ranges[0].To
+	for _, r := range ranges[1:] {
+		if r.From.Before(from) {
+			from = r.From
+		}
+		if r.To.After(to) {
+			to = r.To
+		}
+	}
+	inner := "SELECT " + multiIf + ", " + vss.EventNameCol + " AS name FROM " + vss.EventTableName + " PREWHERE " + eventSubjectWhere +
+		" AND " + vss.EventTimestampCol + " >= " + dateTime64Micro(from) +
+		" AND " + vss.EventTimestampCol + " < " + dateTime64Micro(to)
 	if len(eventNames) > 0 {
 		placeholders := make([]string, len(eventNames))
 		for i := range eventNames {

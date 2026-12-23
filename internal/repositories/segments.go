@@ -278,92 +278,31 @@ func (r *Repository) GetSegments(ctx context.Context, tokenID int, from, to time
 	const summaryEndBuffer = 2 * time.Minute
 	extendSummaryEnd := mechanism == model.DetectionMechanismRefuel || mechanism == model.DetectionMechanismRecharge
 
-	var eventCountsBySeg map[int]map[string]int
-	var aggsBySeg map[int][]*ch.AggSignal
+	var summaries []segmentSummaryResult
 	if wantSummary && len(chSegments) > 0 {
 		ranges := make([]ch.TimeRange, len(chSegments))
 		aggRanges := make([]ch.TimeRange, len(chSegments))
-		var globalFrom, globalTo time.Time
 		for i, seg := range chSegments {
 			segTo := to
 			if seg.End != nil {
 				segTo = seg.End.Timestamp
 			}
 			ranges[i] = ch.TimeRange{From: seg.Start.Timestamp, To: segTo}
-			summaryTo := segTo
+			aggRanges[i] = ranges[i]
 			if extendSummaryEnd {
-				summaryTo = segTo.Add(summaryEndBuffer)
-			}
-			aggRanges[i] = ch.TimeRange{From: seg.Start.Timestamp, To: summaryTo}
-			if i == 0 {
-				globalFrom, globalTo = seg.Start.Timestamp, summaryTo
-			} else {
-				if seg.Start.Timestamp.Before(globalFrom) {
-					globalFrom = seg.Start.Timestamp
-				}
-				if summaryTo.After(globalTo) {
-					globalTo = summaryTo
-				}
+				aggRanges[i].To = segTo.Add(summaryEndBuffer)
 			}
 		}
-		floatArgs, locationArgs := buildAggArgs(signalReqs)
-		var batchCounts []*ch.EventCountForRange
-		var batchAggs []*ch.AggSignalForRange
-		g, gctx := errgroup.WithContext(ctx)
-		g.Go(func() error {
-			var err error
-			batchCounts, err = r.chService.GetEventCountsForRanges(gctx, subject, ranges, eventNames)
-			return err
-		})
-		g.Go(func() error {
-			var err error
-			batchAggs, err = r.chService.GetAggregatedSignalsForRanges(gctx, subject, aggRanges, globalFrom, globalTo, floatArgs, locationArgs)
-			return err
-		})
-		if err := g.Wait(); err != nil {
-			return nil, handleDBError(ctx, err)
-		}
-		eventCountsBySeg = make(map[int]map[string]int, len(chSegments))
-		for _, ec := range batchCounts {
-			if eventCountsBySeg[ec.SegIndex] == nil {
-				eventCountsBySeg[ec.SegIndex] = make(map[string]int)
-			}
-			eventCountsBySeg[ec.SegIndex][ec.Name] = ec.Count
-		}
-		aggsBySeg = make(map[int][]*ch.AggSignal, len(chSegments))
-		for _, a := range batchAggs {
-			aggsBySeg[a.SegIndex] = append(aggsBySeg[a.SegIndex], &ch.AggSignal{
-				SignalType:    a.SignalType,
-				SignalIndex:   a.SignalIndex,
-				ValueNumber:   a.ValueNumber,
-				ValueString:   a.ValueString,
-				ValueLocation: a.ValueLocation,
-			})
+		summaries, err = r.rangeSummaries(ctx, subject, aggRanges, ranges, signalReqs, eventNames)
+		if err != nil {
+			return nil, err
 		}
 	}
 
 	segments := chSegments
 	for i, seg := range segments {
 		if wantSummary {
-			var eventCounts []*ch.EventCount
-			if eventCountsBySeg != nil {
-				m := eventCountsBySeg[i]
-				eventCounts = make([]*ch.EventCount, 0, len(m))
-				for name, count := range m {
-					eventCounts = append(eventCounts, &ch.EventCount{Name: name, Count: count})
-				}
-			}
-			var preFetchedAggs []*ch.AggSignal
-			if aggsBySeg != nil {
-				preFetchedAggs = aggsBySeg[i]
-				if preFetchedAggs == nil {
-					preFetchedAggs = []*ch.AggSignal{}
-				}
-			}
-			summary, err := r.segmentSummary(ctx, uint32(tokenID), subject, seg, to, signalReqs, eventNames, eventCounts, preFetchedAggs)
-			if err != nil {
-				return nil, err
-			}
+			summary := summaries[i]
 			seg.Signals = summary.Signals
 			seg.EventCounts = summary.EventCounts
 			if summary.StartLocation != nil {
@@ -459,7 +398,7 @@ type segmentSummaryResult struct {
 }
 
 // buildSummaryFromAggs extracts signal values and start/end locations from aggregated signals.
-func buildSummaryFromAggs(aggs []*ch.AggSignal, floatArgs []model.FloatSignalArgs) ([]*model.SignalAggregationValue, *model.Location, *model.Location) {
+func buildSummaryFromAggs(aggs []*ch.AggSignalForRange, floatArgs []model.FloatSignalArgs) ([]*model.SignalAggregationValue, *model.Location, *model.Location) {
 	signals := make([]*model.SignalAggregationValue, 0, len(floatArgs))
 	var startLoc, endLoc *model.Location
 	for _, a := range aggs {
@@ -506,65 +445,60 @@ func buildEventSummary(eventCountMap map[string]int, eventNames []string) []*mod
 	return out
 }
 
-// eventCountsToMap converts a slice of EventCount to a map keyed by name.
-func eventCountsToMap(counts []*ch.EventCount) map[string]int {
-	m := make(map[string]int, len(counts))
-	for _, ec := range counts {
-		m[ec.Name] = ec.Count
+// rangeSummaries summarizes many time ranges with two queries in total: one for the signals and locations in each of
+// aggRanges, one for the event counts in each of eventRanges. Both must be non-empty and of the same length; result i
+// is for range i.
+func (r *Repository) rangeSummaries(ctx context.Context, subject string, aggRanges, eventRanges []ch.TimeRange, signalReqs []*model.SegmentSignalRequest, eventNames []string) ([]segmentSummaryResult, error) {
+	globalFrom, globalTo := aggRanges[0].From, aggRanges[0].To
+	for _, rng := range aggRanges[1:] {
+		if rng.From.Before(globalFrom) {
+			globalFrom = rng.From
+		}
+		if rng.To.After(globalTo) {
+			globalTo = rng.To
+		}
 	}
-	return m
-}
-
-func (r *Repository) segmentSummary(ctx context.Context, tokenID uint32, subject string, seg *model.Segment, queryTo time.Time, signalReqs []*model.SegmentSignalRequest, eventNames []string, preFetchedEventCounts []*ch.EventCount, preFetchedAggs []*ch.AggSignal) (*segmentSummaryResult, error) {
-	segFrom := seg.Start.Timestamp
-	segTo := queryTo
-	if seg.End != nil {
-		segTo = seg.End.Timestamp
-	}
-	intervalMicro := segTo.Sub(segFrom).Microseconds()
-	if intervalMicro <= 0 {
-		intervalMicro = 1
-	}
-
 	floatArgs, locationArgs := buildAggArgs(signalReqs)
-	var aggs []*ch.AggSignal
-	if preFetchedAggs != nil {
-		aggs = preFetchedAggs
-	} else {
-		aggArgs := &model.AggregatedSignalArgs{
-			SignalArgs:   model.SignalArgs{TokenID: tokenID},
-			FromTS:       segFrom,
-			ToTS:         segTo,
-			Interval:     intervalMicro,
-			FloatArgs:    floatArgs,
-			LocationArgs: locationArgs,
-		}
+	var eventCounts []*ch.EventCountForRange
+	var aggs []*ch.AggSignalForRange
+	g, gctx := errgroup.WithContext(ctx)
+	g.Go(func() error {
 		var err error
-		aggs, err = r.chService.GetAggregatedSignals(ctx, subject, aggArgs)
-		if err != nil {
-			return nil, handleDBError(ctx, err)
-		}
+		eventCounts, err = r.chService.GetEventCountsForRanges(gctx, subject, eventRanges, eventNames)
+		return err
+	})
+	g.Go(func() error {
+		var err error
+		aggs, err = r.chService.GetAggregatedSignalsForRanges(gctx, subject, aggRanges, globalFrom, globalTo, floatArgs, locationArgs)
+		return err
+	})
+	if err := g.Wait(); err != nil {
+		return nil, handleDBError(ctx, err)
 	}
 
-	signalSummary, startLoc, endLoc := buildSummaryFromAggs(aggs, floatArgs)
-
-	var eventCountMap map[string]int
-	if preFetchedEventCounts != nil {
-		eventCountMap = eventCountsToMap(preFetchedEventCounts)
-	} else {
-		eventCounts, err := r.chService.GetEventCounts(ctx, subject, segFrom, segTo, eventNames)
-		if err != nil {
-			return nil, handleDBError(ctx, err)
+	countsByRange := make([]map[string]int, len(eventRanges))
+	for _, ec := range eventCounts {
+		if countsByRange[ec.SegIndex] == nil {
+			countsByRange[ec.SegIndex] = make(map[string]int)
 		}
-		eventCountMap = eventCountsToMap(eventCounts)
+		countsByRange[ec.SegIndex][ec.Name] = ec.Count
+	}
+	aggsByRange := make([][]*ch.AggSignalForRange, len(aggRanges))
+	for _, a := range aggs {
+		aggsByRange[a.SegIndex] = append(aggsByRange[a.SegIndex], a)
 	}
 
-	return &segmentSummaryResult{
-		Signals:       signalSummary,
-		StartLocation: startLoc,
-		EndLocation:   endLoc,
-		EventCounts:   buildEventSummary(eventCountMap, eventNames),
-	}, nil
+	summaries := make([]segmentSummaryResult, len(aggRanges))
+	for i := range summaries {
+		signals, startLoc, endLoc := buildSummaryFromAggs(aggsByRange[i], floatArgs)
+		summaries[i] = segmentSummaryResult{
+			Signals:       signals,
+			StartLocation: startLoc,
+			EndLocation:   endLoc,
+			EventCounts:   buildEventSummary(countsByRange[i], eventNames),
+		}
+	}
+	return summaries, nil
 }
 
 // startOfDay returns the first instant of the calendar day that is days after t's day, in t's location.
@@ -631,10 +565,19 @@ func (r *Repository) GetDailyActivity(ctx context.Context, tokenID int, from, to
 		TokenID:         big.NewInt(int64(tokenID)),
 	}.String()
 
-	var out []*model.DailyActivity
+	var days []ch.TimeRange
 	for i := 0; !startOfDay(fromInLoc, i).After(toDate); i++ {
-		dayStartUTC := startOfDay(fromInLoc, i).UTC()
-		dayEndUTC := startOfDay(fromInLoc, i+1).UTC()
+		days = append(days, ch.TimeRange{From: startOfDay(fromInLoc, i).UTC(), To: startOfDay(fromInLoc, i+1).UTC()})
+	}
+	// All days are summarized together: with queries per day, one request could make dozens.
+	summaries, err := r.rangeSummaries(ctx, subject, days, days, signalReqs, eventNames)
+	if err != nil {
+		return nil, err
+	}
+
+	out := make([]*model.DailyActivity, 0, len(days))
+	for i, day := range days {
+		dayStartUTC, dayEndUTC := day.From, day.To
 
 		var segmentCount int
 		var totalActiveSeconds int
@@ -666,10 +609,7 @@ func (r *Repository) GetDailyActivity(ctx context.Context, tokenID int, from, to
 			lastSeg = seg
 		}
 
-		signalSummary, startLoc, endLoc, eventSummary, err := r.daySummary(ctx, uint32(tokenID), subject, dayStartUTC, dayEndUTC, signalReqs, eventNames)
-		if err != nil {
-			return nil, err
-		}
+		startLoc, endLoc := summaries[i].StartLocation, summaries[i].EndLocation
 		if firstSeg != nil && firstSeg.Start != nil && firstSeg.Start.Value != nil {
 			startLoc = firstSeg.Start.Value
 		}
@@ -690,40 +630,9 @@ func (r *Repository) GetDailyActivity(ctx context.Context, tokenID int, from, to
 			Duration:     totalActiveSeconds,
 			Start:        startSignalLoc,
 			End:          endSignalLoc,
-			Signals:      signalSummary,
-			EventCounts:  eventSummary,
+			Signals:      summaries[i].Signals,
+			EventCounts:  summaries[i].EventCounts,
 		})
 	}
-	if out == nil {
-		out = []*model.DailyActivity{}
-	}
 	return out, nil
-}
-
-func (r *Repository) daySummary(ctx context.Context, tokenID uint32, subject string, dayStart, dayEnd time.Time, signalReqs []*model.SegmentSignalRequest, eventNames []string) ([]*model.SignalAggregationValue, *model.Location, *model.Location, []*model.EventCount, error) {
-	intervalMicro := dayEnd.Sub(dayStart).Microseconds()
-	if intervalMicro <= 0 {
-		intervalMicro = 1
-	}
-	floatArgs, locationArgs := buildAggArgs(signalReqs)
-	aggArgs := &model.AggregatedSignalArgs{
-		SignalArgs:   model.SignalArgs{TokenID: tokenID},
-		FromTS:       dayStart,
-		ToTS:         dayEnd,
-		Interval:     intervalMicro,
-		FloatArgs:    floatArgs,
-		LocationArgs: locationArgs,
-	}
-	aggs, err := r.chService.GetAggregatedSignals(ctx, subject, aggArgs)
-	if err != nil {
-		return nil, nil, nil, nil, handleDBError(ctx, err)
-	}
-	signalSummary, startLoc, endLoc := buildSummaryFromAggs(aggs, floatArgs)
-
-	eventCounts, err := r.chService.GetEventCounts(ctx, subject, dayStart, dayEnd, eventNames)
-	if err != nil {
-		return nil, nil, nil, nil, handleDBError(ctx, err)
-	}
-	eventSummary := buildEventSummary(eventCountsToMap(eventCounts), eventNames)
-	return signalSummary, startLoc, endLoc, eventSummary, nil
 }

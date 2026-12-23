@@ -107,10 +107,6 @@ func (litersCH) GetAggregatedSignalsForRanges(_ context.Context, _ string, _ []c
 	return []*ch.AggSignalForRange{{SignalType: agg.SignalType, SignalIndex: agg.SignalIndex, ValueNumber: agg.ValueNumber}}, nil
 }
 
-func (litersCH) GetEventCounts(context.Context, string, time.Time, time.Time, []string) ([]*ch.EventCount, error) {
-	return nil, nil
-}
-
 func (litersCH) GetEventCountsForRanges(context.Context, string, []ch.TimeRange, []string) ([]*ch.EventCountForRange, error) {
 	return nil, nil
 }
