@@ -59,6 +59,7 @@ func TestQuerySize_FragmentDepth(t *testing.T) {
 func TestQuerySize_Refused(t *testing.T) {
 	const (
 		tooMany = "query selects too many fields"
+		tooLong = "query has a name of 101 characters"
 		tooDeep = "query nests fragments too deeply"
 	)
 	for name, tc := range map[string]struct{ query, want string }{
@@ -68,6 +69,9 @@ func TestQuerySize_Refused(t *testing.T) {
 		"unused":        {nestedFragments(60, "Query", "{ __typename }", "__schema { queryType { name } }"), tooDeep},
 		"wide":          {"{ __schema { queryType {" + strings.Repeat(" name", 1000) + "} } }", tooMany},
 		"deep":          {"{ __schema {" + strings.Repeat("... {", 60) + "queryType { name }" + strings.Repeat("}", 60) + "} }", tooDeep},
+		"long field":    {"{ " + strings.Repeat("a", 101) + " }", tooLong},
+		"long alias":    {"{ " + strings.Repeat("a", 101) + ": __typename }", tooLong},
+		"long argument": {"{ signalsLatest(" + strings.Repeat("a", 101) + ": 1) { lastSeen } }", tooLong},
 		"same name":     {"{ __typename } fragment f on Query { __typename } fragment f on Query {" + strings.Repeat("... {", 60) + "__typename" + strings.Repeat("}", 60) + "}", tooDeep},
 		"cycle":         {"{ ...a } fragment a on Query { ...b } fragment b on Query { ...a ...b }", "within itself"},
 	} {
@@ -81,6 +85,11 @@ func TestQuerySize_Refused(t *testing.T) {
 			require.ErrorContains(t, err, tc.want)
 		})
 	}
+}
+
+func TestQuerySize_LongestNamePasses(t *testing.T) {
+	rec := postQuery(t, newServer(transportTestSchema()), "{ "+strings.Repeat("a", maxNameLength)+": __typename }")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 }
 
 func TestQuerySize_IntrospectionPasses(t *testing.T) {

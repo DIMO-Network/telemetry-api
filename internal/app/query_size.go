@@ -7,12 +7,14 @@ import (
 	"github.com/99designs/gqlgen/graphql/errcode"
 	"github.com/vektah/gqlparser/v2/ast"
 	"github.com/vektah/gqlparser/v2/gqlerror"
+	"github.com/vektah/gqlparser/v2/lexer"
 	"github.com/vektah/gqlparser/v2/parser"
 )
 
 // querySizeLimit refuses a document that selects more than maxQuerySelections
-// fields, counting a fragment's fields every time it is used, or that nests
-// fragments deeper than maxFragmentDepth. It runs before validation, so that
+// fields, counting a fragment's fields every time it is used, that nests
+// fragments deeper than maxFragmentDepth, or that has a name longer than
+// maxNameLength. It runs before validation, so that
 // validation, the complexity limit and field collection, whose cost grows
 // faster than the query, only see small documents.
 type querySizeLimit struct{}
@@ -30,15 +32,34 @@ func (querySizeLimit) Validate(graphql.ExecutableSchema) error { return nil }
 
 // MutateOperationParameters changes nothing; it only checks the query's size.
 func (querySizeLimit) MutateOperationParameters(_ context.Context, params *graphql.RawParams) *gqlerror.Error {
-	doc, err := parser.ParseQueryWithTokenLimit(&ast.Source{Input: params.Query}, maxQueryTokens)
+	src := &ast.Source{Input: params.Query}
+	doc, err := parser.ParseQueryWithTokenLimit(src, maxQueryTokens)
 	if err != nil {
 		return nil // The executor parses it again and reports the error.
 	}
-	gqlErr := checkQuerySize(doc)
+	gqlErr := checkNameLengths(src)
+	if gqlErr == nil {
+		gqlErr = checkQuerySize(doc)
+	}
 	if gqlErr != nil {
 		errcode.Set(gqlErr, errcode.ValidationFailed)
 	}
 	return gqlErr
+}
+
+// checkNameLengths checks every name in a document that parses: fields,
+// aliases, fragments, types, arguments, variables, directives, enum values.
+func checkNameLengths(src *ast.Source) *gqlerror.Error {
+	lex := lexer.New(src)
+	for {
+		tok, err := lex.ReadToken()
+		if err != nil || tok.Kind == lexer.EOF {
+			return nil
+		}
+		if tok.Kind == lexer.Name && len(tok.Value) > maxNameLength {
+			return gqlerror.Errorf("query has a name of %d characters; the limit is %d", len(tok.Value), maxNameLength)
+		}
+	}
 }
 
 func checkQuerySize(doc *ast.QueryDocument) *gqlerror.Error {
