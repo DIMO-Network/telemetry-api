@@ -17,15 +17,15 @@ import (
 
 const (
 	maxDateRangeDays = 32
-	// maxDateRangeDuration: 31 days + 1 second so exactly-31-day requests don't flake on boundary
-	maxDateRangeDuration = maxDateRangeDays*24*time.Hour + time.Second
-	maxSegmentLimit      = 200
+	maxSegmentLimit  = 200
 )
 
-// validateSegmentDateRange returns an error if the range from-to exceeds the maximum allowed (31 days + 1 second).
+// validateSegmentDateRange returns an error if the range from-to exceeds maxDateRangeDays + 1 second.
+// The extra second keeps requests at the maximum from flaking on the boundary. Days are calendar days in from's
+// location, so a dailyActivity range that contains a 25-hour day is not rejected for the extra hour.
 // Used by both segments and dailyActivity.
 func validateSegmentDateRange(from, to time.Time) error {
-	if to.Sub(from) > maxDateRangeDuration {
+	if to.After(from.AddDate(0, 0, maxDateRangeDays).Add(time.Second)) {
 		return fmt.Errorf("date range exceeds maximum of %d days", maxDateRangeDays)
 	}
 	return nil
@@ -508,6 +508,16 @@ func (r *Repository) segmentSummary(ctx context.Context, tokenID uint32, subject
 	}, nil
 }
 
+// startOfDay returns the first instant of the calendar day that is days after t's day, in t's location.
+func startOfDay(t time.Time, days int) time.Time {
+	start := time.Date(t.Year(), t.Month(), t.Day()+days, 0, 0, 0, 0, t.Location())
+	if start.Hour() > 12 {
+		// A clock change at midnight skipped 00:00 (e.g. America/Santiago) and time.Date returned the hour before it.
+		_, start = start.ZoneBounds()
+	}
+	return start
+}
+
 // GetDailyActivity returns one record per calendar day in the requested date range, including days with zero segments.
 // mechanism must be ignitionDetection, frequencyAnalysis, or changePointDetection; idling, refuel, recharge return 400.
 func (r *Repository) GetDailyActivity(ctx context.Context, tokenID int, from, to time.Time, mechanism model.DetectionMechanism, config *model.SegmentConfig, signalRequests []*model.SegmentSignalRequest, eventRequests []*model.SegmentEventRequest, timezone *string) ([]*model.DailyActivity, error) {
@@ -524,8 +534,8 @@ func (r *Repository) GetDailyActivity(ctx context.Context, tokenID int, from, to
 	}
 	fromInLoc := from.In(loc)
 	toInLoc := to.In(loc)
-	fromDate := time.Date(fromInLoc.Year(), fromInLoc.Month(), fromInLoc.Day(), 0, 0, 0, 0, loc)
-	toDate := time.Date(toInLoc.Year(), toInLoc.Month(), toInLoc.Day(), 0, 0, 0, 0, loc)
+	fromDate := startOfDay(fromInLoc, 0)
+	toDate := startOfDay(toInLoc, 0)
 	if fromDate.After(toDate) {
 		return nil, errorhandler.NewBadRequestError(ctx, fmt.Errorf("from date must be before to date"))
 	}
@@ -536,7 +546,7 @@ func (r *Repository) GetDailyActivity(ctx context.Context, tokenID int, from, to
 		return nil, errorhandler.NewBadRequestError(ctx, err)
 	}
 	rangeStart := fromDate
-	rangeEnd := toDate.Add(24 * time.Hour)
+	rangeEnd := startOfDay(toInLoc, 1)
 	// An ongoing segment has no end, so today's activity counts up to now rather than to the end of the day.
 	if now := time.Now(); rangeEnd.After(now) {
 		rangeEnd = now
@@ -563,11 +573,9 @@ func (r *Repository) GetDailyActivity(ctx context.Context, tokenID int, from, to
 	}.String()
 
 	var out []*model.DailyActivity
-	for d := fromDate; !d.After(toDate); d = d.Add(24 * time.Hour) {
-		dayStart := d
-		dayEnd := d.Add(24 * time.Hour)
-		dayStartUTC := dayStart.UTC()
-		dayEndUTC := dayEnd.UTC()
+	for i := 0; !startOfDay(fromInLoc, i).After(toDate); i++ {
+		dayStartUTC := startOfDay(fromInLoc, i).UTC()
+		dayEndUTC := startOfDay(fromInLoc, i+1).UTC()
 
 		var segmentCount int
 		var totalActiveSeconds int

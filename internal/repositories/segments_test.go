@@ -61,3 +61,52 @@ func TestGetDailyActivitySegmentAcrossMidnight(t *testing.T) {
 	require.Equal(t, 10*60, days[0].Duration)
 	require.Equal(t, 30*60, days[1].Duration)
 }
+
+func TestGetDailyActivityAcrossClockChange(t *testing.T) {
+	tests := []struct {
+		name     string
+		zone     string
+		from, to string
+		days     int
+		lengths  map[string]time.Duration // days that are not 24 hours long
+	}{
+		{"spring forward", "America/Detroit", "2025-03-07", "2025-03-11", 5, map[string]time.Duration{"2025-03-09": 23 * time.Hour}},
+		{"fall back", "America/Detroit", "2025-10-31", "2025-11-04", 5, map[string]time.Duration{"2025-11-02": 25 * time.Hour}},
+		{"last day falls back", "America/Detroit", "2025-10-31", "2025-11-02", 3, map[string]time.Duration{"2025-11-02": 25 * time.Hour}},
+		{"midnight skipped west of UTC", "America/Santiago", "2025-09-05", "2025-09-09", 5, map[string]time.Duration{"2025-09-07": 23 * time.Hour}},
+		{"midnight skipped east of UTC", "Africa/Cairo", "2025-04-23", "2025-04-27", 5, map[string]time.Duration{"2025-04-25": 23 * time.Hour}},
+		{"longest range ending on a 25-hour day", "America/Detroit", "2025-10-02", "2025-11-02", 32, map[string]time.Duration{"2025-11-02": 25 * time.Hour}},
+		{"longest range containing a 25-hour day", "America/Detroit", "2025-10-10", "2025-11-10", 32, map[string]time.Duration{"2025-11-02": 25 * time.Hour}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			loc, err := time.LoadLocation(tt.zone)
+			require.NoError(t, err)
+			from, err := time.ParseInLocation(time.DateTime, tt.from+" 12:00:00", loc)
+			require.NoError(t, err)
+			to, err := time.ParseInLocation(time.DateTime, tt.to+" 12:00:00", loc)
+			require.NoError(t, err)
+
+			// A half-hour trip from 23:15 on the last day.
+			lastTrip := time.Date(to.Year(), to.Month(), to.Day(), 23, 15, 0, 0, loc)
+			repo := setupDailyActivity(t, testSegment(lastTrip, lastTrip.Add(30*time.Minute)))
+			days, err := repo.GetDailyActivity(context.Background(), 1, from, to, model.DetectionMechanismIgnitionDetection, nil, nil, nil, &tt.zone)
+			require.NoError(t, err)
+			require.Len(t, days, tt.days)
+			for i, day := range days {
+				date := from.AddDate(0, 0, i).Format(time.DateOnly)
+				start := day.Start.Timestamp.In(loc)
+				require.Equal(t, date, start.Format(time.DateOnly))
+				length, ok := tt.lengths[date]
+				if !ok {
+					length = 24 * time.Hour
+				}
+				require.Equal(t, length, day.End.Timestamp.Sub(start), date)
+				if i > 0 {
+					require.Equal(t, days[i-1].End.Timestamp, day.Start.Timestamp, date)
+				}
+			}
+			require.Equal(t, 30*60, days[len(days)-1].Duration)
+		})
+	}
+}
