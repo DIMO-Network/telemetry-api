@@ -537,6 +537,10 @@ func (r *Repository) GetDailyActivity(ctx context.Context, tokenID int, from, to
 	}
 	rangeStart := fromDate
 	rangeEnd := toDate.Add(24 * time.Hour)
+	// An ongoing segment has no end, so today's activity counts up to now rather than to the end of the day.
+	if now := time.Now(); rangeEnd.After(now) {
+		rangeEnd = now
+	}
 
 	defaultReqs := defaultSegmentSignalSet(mechanism)
 	signalReqs := mergeSegmentSignalRequests(defaultReqs, signalRequests)
@@ -570,6 +574,9 @@ func (r *Repository) GetDailyActivity(ctx context.Context, tokenID int, from, to
 		var firstSeg, lastSeg *model.Segment
 		for _, seg := range segments {
 			segEnd := dayEndUTC
+			if rangeEnd.Before(segEnd) {
+				segEnd = rangeEnd
+			}
 			if seg.End != nil && seg.End.Timestamp.Before(dayEndUTC) {
 				segEnd = seg.End.Timestamp
 			}
