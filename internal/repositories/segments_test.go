@@ -62,6 +62,23 @@ func TestGetDailyActivitySegmentAcrossMidnight(t *testing.T) {
 	require.Equal(t, 30*60, days[1].Duration)
 }
 
+// A trip that ends at midnight has no time in the day that starts then.
+func TestGetDailyActivitySegmentEndsAtMidnight(t *testing.T) {
+	day := time.Date(2026, 1, 10, 0, 0, 0, 0, time.UTC)
+	trip := testSegment(day.Add(-20*time.Minute), day)
+	trip.End.Value = &model.Location{Latitude: 1, Longitude: 2}
+	repo := setupDailyActivity(t, trip)
+
+	days, err := repo.GetDailyActivity(context.Background(), 1, day.AddDate(0, 0, -1), day, model.DetectionMechanismIgnitionDetection, nil, nil, nil, nil)
+	require.NoError(t, err)
+	require.Len(t, days, 2)
+	require.Equal(t, 1, days[0].SegmentCount)
+	require.Equal(t, 20*60, days[0].Duration)
+	require.Zero(t, days[1].SegmentCount)
+	require.Zero(t, days[1].Duration)
+	require.Equal(t, &model.Location{}, days[1].End.Value, "the empty day must not take the trip's location")
+}
+
 func TestGetDailyActivityAcrossClockChange(t *testing.T) {
 	tests := []struct {
 		name     string

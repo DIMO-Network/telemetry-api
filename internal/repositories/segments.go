@@ -643,7 +643,7 @@ func (r *Repository) GetDailyActivity(ctx context.Context, tokenID int, from, to
 			if seg.End != nil && seg.End.Timestamp.Before(dayEndUTC) {
 				segEnd = seg.End.Timestamp
 			}
-			if seg.Start.Timestamp.After(dayEndUTC) || segEnd.Before(dayStartUTC) || !segEnd.After(seg.Start.Timestamp) {
+			if seg.Start.Timestamp.After(dayEndUTC) || !segEnd.After(dayStartUTC) || !segEnd.After(seg.Start.Timestamp) {
 				continue
 			}
 			segmentCount++

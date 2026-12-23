@@ -423,8 +423,12 @@ func handleDBError(ctx context.Context, err error) error {
 }
 
 // GetApproximateLoc returns the approximate location for the given latitude and longitude.
+// (0, 0) means "no location data" and stays as it is: the center of its cell would look like a real place.
 // The result is nil if some H3 library error occurs. We should probably be more concerned about this.
 func GetApproximateLoc(lat, long float64) *h3.LatLng {
+	if lat == 0 && long == 0 {
+		return &h3.LatLng{}
+	}
 	h3LatLng := h3.NewLatLng(lat, long)
 	cell, err := h3.LatLngToCell(h3LatLng, approximateLocationResolution)
 	if err != nil {
