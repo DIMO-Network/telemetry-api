@@ -14,6 +14,10 @@ const (
 	// maxQueryTokens bounds the parser. The largest legitimate query (an MCP
 	// time-series call at 100 location signals) is about 1,300 tokens.
 	maxQueryTokens = 3000
+	// maxQuerySelections bounds the fields a query selects with its fragments
+	// expanded. The standard introspection query, the largest known user of
+	// fragments, stays well under it.
+	maxQuerySelections = 5000
 	// maxValidationErrors is how many validation errors one rule run reports
 	// before it collapses the rest into a single summary error.
 	maxValidationErrors = 20

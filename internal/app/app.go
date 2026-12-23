@@ -202,6 +202,7 @@ func newServer(es graphql.ExecutableSchema) *handler.Server {
 	srv := handler.New(es)
 	srv.SetParserTokenLimit(maxQueryTokens)
 	srv.SetValidationRulesFn(cappedValidationRules)
+	srv.Use(querySizeLimit{})
 
 	// No Websocket transport: the schema has no Subscription type, so a socket
 	// would only hold a connection open. No MultipartForm: the schema has no
@@ -220,6 +221,7 @@ func newMCPExecutor(es graphql.ExecutableSchema, configure func(*executor.Execut
 	return mcpserver.NewGQLGenExecutor(es, func(e *executor.Executor) {
 		e.SetParserTokenLimit(maxQueryTokens)
 		e.SetDefaultRulesFn(cappedValidationRules)
+		e.Use(querySizeLimit{})
 		if configure != nil {
 			configure(e)
 		}
