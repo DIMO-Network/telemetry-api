@@ -1,11 +1,14 @@
 package graph
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 	"text/template"
 
+	"github.com/DIMO-Network/model-garage/pkg/vss"
 	"github.com/DIMO-Network/server-garage/pkg/mcpserver"
+	"github.com/DIMO-Network/telemetry-api/internal/graph/model"
 	"github.com/stretchr/testify/require"
 	"github.com/vektah/gqlparser/v2/ast"
 	"github.com/vektah/gqlparser/v2/parser"
@@ -204,4 +207,48 @@ func findTool(t *testing.T, tools []mcpserver.ToolDefinition, name string) mcpse
 	}
 	t.Fatalf("tool %q not found", name)
 	return mcpserver.ToolDefinition{}
+}
+
+// Every signal resolves to exactly the unit its schema description states, and to none when it states none.
+func TestSignalUnitsMatchSchema(t *testing.T) {
+	unitInDescription := regexp.MustCompile(`Unit: '([^']+)'`)
+	withUnit := 0
+	for _, field := range parsedSchema.Types["SignalCollection"].Fields {
+		if field.Directives.ForName("isSignal") == nil {
+			continue
+		}
+		var want *string
+		if m := unitInDescription.FindStringSubmatch(field.Description); m != nil {
+			want = &m[1]
+			withUnit++
+		}
+		require.Equal(t, want, model.SignalUnit(field.Name), field.Name)
+		if field.Name == model.ApproximateCoordinatesField {
+			continue // derived, never stored
+		}
+		signal := &vss.Signal{}
+		signal.Data.Name = field.Name
+		require.Equal(t, want, model.SignalToLatestSignal(signal).Units, field.Name)
+	}
+	require.Len(t, model.SignalUnits, withUnit)
+	require.NotZero(t, withUnit)
+}
+
+// Tools that return signal values tell the model how to read them.
+func TestMCPToolDescriptionsExplainValues(t *testing.T) {
+	tools, err := OverrideMCPTools(MCPTools)
+	require.NoError(t, err)
+	const differentAges, unknownLocation = "different ages", "0,0"
+	for name, phrases := range map[string][]string{
+		"telemetry_get_signals_time_series": {unknownLocation},
+		"telemetry_get_latest_signals":      {unknownLocation, differentAges},
+		"telemetry_get_signals_snapshot":    {unknownLocation, differentAges},
+		"telemetry_get_trip_segments":       {unknownLocation, "`duration` is in seconds", "oldest first", "`limit` keeps the oldest"},
+		"telemetry_get_daily_activity":      {"`duration` is in seconds"},
+	} {
+		description := findTool(t, tools, name).Description
+		for _, phrase := range append(phrases, "bare numbers", "telemetry_get_schema", "powertrainFuelSystemAbsoluteLevel is liters, not percent") {
+			require.Contains(t, description, phrase, name)
+		}
+	}
 }

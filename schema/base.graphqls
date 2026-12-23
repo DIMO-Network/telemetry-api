@@ -50,8 +50,8 @@ type Query {
   """
   signalsSnapshot(tokenId: Int!, filter: SignalFilter): SignalsSnapshotResponse
     @requiresVehicleToken
-    @mcpTool(name: "get_signals_snapshot", description: "Get a point-in-time snapshot of all available signals for a vehicle by token ID. Returns every signal the caller has permission to see.", selection: "lastSeen signals { name timestamp valueNumber valueString valueLocation { latitude longitude hdop } }")
-    @mcpExample(description: "Full snapshot of all signals for a vehicle", query: "query Snapshot($tokenId:Int!) { signalsSnapshot(tokenId:$tokenId) { lastSeen signals { name timestamp valueNumber valueString valueLocation { latitude longitude hdop } } } }")
+    @mcpTool(name: "get_signals_snapshot", description: "Get a point-in-time snapshot of all available signals for a vehicle by token ID. Returns every signal the caller has permission to see. Values are bare numbers in the reading's `units` (null when it has none; telemetry_get_schema lists every signal's unit). powertrainFuelSystemAbsoluteLevel is liters, not percent. Each reading is the latest for its signal, so readings can be of different ages: check each timestamp. A 0,0 location means unknown.", selection: "lastSeen signals { name timestamp units valueNumber valueString valueLocation { latitude longitude hdop } }")
+    @mcpExample(description: "Full snapshot of all signals for a vehicle", query: "query Snapshot($tokenId:Int!) { signalsSnapshot(tokenId:$tokenId) { lastSeen signals { name timestamp units valueNumber valueString valueLocation { latitude longitude hdop } } } }")
 
   dataSummary(tokenId: Int!, filter: SignalFilter): DataSummary
     @requiresVehicleToken
@@ -98,6 +98,8 @@ type LatestSignal {
   valueString: String
   """Present for location-type signals."""
   valueLocation: Location
+  """Units of the value, e.g. km/h, l, kPa or percent. Null for signals without a unit, such as flags, counts and text."""
+  units: String
 }
 
 type SignalsSnapshotResponse {
@@ -217,6 +219,8 @@ type SignalAggregationValue {
   name: String!
   agg: String!
   value: Float!
+  """Units of the value, e.g. km/h, l, kPa or percent. Null for signals without a unit, such as flags and counts."""
+  units: String
 }
 
 """

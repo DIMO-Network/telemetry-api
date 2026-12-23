@@ -14,6 +14,16 @@ const (
 	// maxQueryTokens bounds the parser. The largest legitimate query (an MCP
 	// time-series call at 100 location signals) is about 1,300 tokens.
 	maxQueryTokens = 3000
+	// maxQuerySelections bounds the fields a query selects with its fragments
+	// expanded. The longest known query, introspection with every option on,
+	// selects fewer than 500.
+	maxQuerySelections = 1000
+	// maxFragmentDepth bounds fragments inside fragments, with or without
+	// fields between them. Introspection uses 3 levels.
+	maxFragmentDepth = 5
+	// maxNameLength bounds every name in a query, aliases included: they are
+	// repeated in results and errors. The longest signal name has 57 characters.
+	maxNameLength = 100
 	// maxValidationErrors is how many validation errors one rule run reports
 	// before it collapses the rest into a single summary error.
 	maxValidationErrors = 20

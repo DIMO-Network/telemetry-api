@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math/big"
+	"slices"
 	"sort"
 	"time"
 
@@ -17,15 +18,22 @@ import (
 
 const (
 	maxDateRangeDays = 32
-	// maxDateRangeDuration: 31 days + 1 second so exactly-31-day requests don't flake on boundary
-	maxDateRangeDuration = maxDateRangeDays*24*time.Hour + time.Second
-	maxSegmentLimit      = 200
+	maxSegmentLimit  = 200
+	// cursorLookback is how far before a pagination cursor detection starts, so that a segment running through the
+	// cursor is found to begin before it: the largest maxGapSeconds plus one activity window.
+	cursorLookback = 61 * time.Minute
 )
 
-// validateSegmentDateRange returns an error if the range from-to exceeds the maximum allowed (31 days + 1 second).
+// validateSegmentDateRange returns an error if the range from-to exceeds maxDateRangeDays + 1 second.
+// The extra second keeps requests at the maximum from flaking on the boundary. Days are calendar days in from's
+// location, so a dailyActivity range that contains a 25-hour day is not rejected for the extra hour.
 // Used by both segments and dailyActivity.
 func validateSegmentDateRange(from, to time.Time) error {
-	if to.Sub(from) > maxDateRangeDuration {
+	latest := from.AddDate(0, 0, maxDateRangeDays)
+	if from.Equal(startOfDay(from, 0)) {
+		latest = startOfDay(from, maxDateRangeDays) // a clock change can skip that day's midnight
+	}
+	if to.After(latest.Add(time.Second)) {
 		return fmt.Errorf("date range exceeds maximum of %d days", maxDateRangeDays)
 	}
 	return nil
@@ -197,7 +205,7 @@ func sortSegmentSignals(signals []*model.SignalAggregationValue) {
 
 // GetSegments returns segments detected using the specified mechanism in the time range.
 // Pagination: pass after (exclusive cursor = startTime of last segment from previous page) and limit (default 100, max 200).
-// Segments are ordered by startTime ascending. When after is set, only segments with startTime > after are requested from CH.
+// Segments are ordered by startTime ascending. When after is set, only segments with startTime > after are returned.
 // If to is in the future (e.g. client sent end-of-day in user TZ), it is capped to now so the query succeeds.
 func (r *Repository) GetSegments(ctx context.Context, tokenID int, from, to time.Time, mechanism model.DetectionMechanism, config *model.SegmentConfig, signalRequests []*model.SegmentSignalRequest, eventRequests []*model.SegmentEventRequest, limit *int, after *time.Time) ([]*model.Segment, error) {
 	if now := time.Now(); to.After(now) {
@@ -212,10 +220,12 @@ func (r *Repository) GetSegments(ctx context.Context, tokenID int, from, to time
 	if err := validateSegmentLimit(limit); err != nil {
 		return nil, errorhandler.NewBadRequestError(ctx, err)
 	}
-	// Cursor: only request segments with startTime > after so CH returns fewer rows
-	if after != nil && after.Before(to) {
-		cursorFrom := (*after).Add(time.Nanosecond) // exclusive: first segment start > after
-		if cursorFrom.After(from) {
+	// Cursor: skip most of the data before it so CH returns fewer rows. Detection must not start at the cursor itself:
+	// detectors clip a segment that began earlier to the start of the range, which would then look like a new one.
+	// Refuel and recharge anchor a segment on readings that can be any time before it, so they keep the whole range;
+	// each reads only one or two signals.
+	if after != nil && after.Before(to) && mechanism != model.DetectionMechanismRefuel && mechanism != model.DetectionMechanismRecharge {
+		if cursorFrom := after.Add(-cursorLookback); cursorFrom.After(from) {
 			from = cursorFrom
 		}
 	}
@@ -225,8 +235,7 @@ func (r *Repository) GetSegments(ctx context.Context, tokenID int, from, to time
 	if err != nil {
 		return nil, handleDBError(ctx, err)
 	}
-	// The ClickHouse bound is truncated to microseconds, so a segment starting exactly at `after` can come back;
-	// enforce the exclusive cursor here.
+	// Enforce the exclusive cursor.
 	if after != nil {
 		kept := chSegments[:0]
 		for _, seg := range chSegments {
@@ -237,8 +246,18 @@ func (r *Repository) GetSegments(ctx context.Context, tokenID int, from, to time
 		chSegments = kept
 	}
 	// Apply limit before building ranges and batch queries so we don't run agg/event-count for segments we'll drop.
+	// Idling segments with speed > 0 must be gone by then, or a page could come back short before the last one.
+	speedFiltered := false
 	if limit != nil && len(chSegments) > *limit {
-		chSegments = chSegments[:*limit]
+		if mechanism == model.DetectionMechanismIdling {
+			chSegments, err = r.firstIdlingSegments(ctx, subject, chSegments, to, *limit)
+			if err != nil {
+				return nil, handleDBError(ctx, err)
+			}
+			speedFiltered = true
+		} else {
+			chSegments = chSegments[:*limit]
+		}
 	}
 
 	// Default signal set is always included; client signalRequests are added on top (deduped by name+agg).
@@ -364,10 +383,49 @@ func (r *Repository) GetSegments(ctx context.Context, tokenID int, from, to time
 	}
 
 	// Idling: exclude segments where speed > 0 (RPM-based detection can include driving segments for EVs/hybrids or bad data).
-	if mechanism == model.DetectionMechanismIdling {
+	if mechanism == model.DetectionMechanismIdling && !speedFiltered {
 		segments = filterIdlingSegmentsBySpeed(segments, 0)
 	}
 	return segments, nil
+}
+
+// firstIdlingSegments returns the first limit segments without speed > 0. It asks ClickHouse for the maximum speed only,
+// in batches, so the full summary is still computed for no more than limit segments.
+func (r *Repository) firstIdlingSegments(ctx context.Context, subject string, segments []*model.Segment, to time.Time, limit int) ([]*model.Segment, error) {
+	floatArgs := []model.FloatSignalArgs{{Name: sigSpeed.Name, Agg: sigSpeed.Agg, Alias: sigSpeed.Name}}
+	idling := make([]*model.Segment, 0, limit)
+	for batch := range slices.Chunk(segments, maxSegmentLimit) {
+		ranges := make([]ch.TimeRange, len(batch))
+		globalTo := batch[0].Start.Timestamp
+		for i, seg := range batch {
+			segTo := to
+			if seg.End != nil {
+				segTo = seg.End.Timestamp
+			}
+			ranges[i] = ch.TimeRange{From: seg.Start.Timestamp, To: segTo}
+			if segTo.After(globalTo) {
+				globalTo = segTo
+			}
+		}
+		maxSpeeds, err := r.chService.GetAggregatedSignalsForRanges(ctx, subject, ranges, ranges[0].From, globalTo, floatArgs, nil)
+		if err != nil {
+			return nil, err
+		}
+		moving := make(map[int]bool, len(maxSpeeds))
+		for _, speed := range maxSpeeds {
+			moving[speed.SegIndex] = speed.ValueNumber > 0
+		}
+		for i, seg := range batch {
+			if moving[i] {
+				continue
+			}
+			idling = append(idling, seg)
+			if len(idling) == limit {
+				return idling, nil
+			}
+		}
+	}
+	return idling, nil
 }
 
 // segmentMaxSpeed returns the MAX speed value from segment signals, or -1 if not found.
@@ -410,6 +468,7 @@ func buildSummaryFromAggs(aggs []*ch.AggSignal, floatArgs []model.FloatSignalArg
 				Name:  floatArgs[a.SignalIndex].Name,
 				Agg:   string(floatArgs[a.SignalIndex].Agg),
 				Value: a.ValueNumber,
+				Units: model.SignalUnit(floatArgs[a.SignalIndex].Name),
 			})
 		}
 		if a.SignalType == ch.LocType {
@@ -508,6 +567,16 @@ func (r *Repository) segmentSummary(ctx context.Context, tokenID uint32, subject
 	}, nil
 }
 
+// startOfDay returns the first instant of the calendar day that is days after t's day, in t's location.
+func startOfDay(t time.Time, days int) time.Time {
+	start := time.Date(t.Year(), t.Month(), t.Day()+days, 0, 0, 0, 0, t.Location())
+	if start.Hour() > 12 {
+		// A clock change at midnight skipped 00:00 (e.g. America/Santiago) and time.Date returned the hour before it.
+		_, start = start.ZoneBounds()
+	}
+	return start
+}
+
 // GetDailyActivity returns one record per calendar day in the requested date range, including days with zero segments.
 // mechanism must be ignitionDetection, frequencyAnalysis, or changePointDetection; idling, refuel, recharge return 400.
 func (r *Repository) GetDailyActivity(ctx context.Context, tokenID int, from, to time.Time, mechanism model.DetectionMechanism, config *model.SegmentConfig, signalRequests []*model.SegmentSignalRequest, eventRequests []*model.SegmentEventRequest, timezone *string) ([]*model.DailyActivity, error) {
@@ -524,8 +593,8 @@ func (r *Repository) GetDailyActivity(ctx context.Context, tokenID int, from, to
 	}
 	fromInLoc := from.In(loc)
 	toInLoc := to.In(loc)
-	fromDate := time.Date(fromInLoc.Year(), fromInLoc.Month(), fromInLoc.Day(), 0, 0, 0, 0, loc)
-	toDate := time.Date(toInLoc.Year(), toInLoc.Month(), toInLoc.Day(), 0, 0, 0, 0, loc)
+	fromDate := startOfDay(fromInLoc, 0)
+	toDate := startOfDay(toInLoc, 0)
 	if fromDate.After(toDate) {
 		return nil, errorhandler.NewBadRequestError(ctx, fmt.Errorf("from date must be before to date"))
 	}
@@ -536,7 +605,11 @@ func (r *Repository) GetDailyActivity(ctx context.Context, tokenID int, from, to
 		return nil, errorhandler.NewBadRequestError(ctx, err)
 	}
 	rangeStart := fromDate
-	rangeEnd := toDate.Add(24 * time.Hour)
+	rangeEnd := startOfDay(toInLoc, 1)
+	// An ongoing segment has no end, so today's activity counts up to now rather than to the end of the day.
+	if now := time.Now(); rangeEnd.After(now) {
+		rangeEnd = now
+	}
 
 	defaultReqs := defaultSegmentSignalSet(mechanism)
 	signalReqs := mergeSegmentSignalRequests(defaultReqs, signalRequests)
@@ -559,21 +632,22 @@ func (r *Repository) GetDailyActivity(ctx context.Context, tokenID int, from, to
 	}.String()
 
 	var out []*model.DailyActivity
-	for d := fromDate; !d.After(toDate); d = d.Add(24 * time.Hour) {
-		dayStart := d
-		dayEnd := d.Add(24 * time.Hour)
-		dayStartUTC := dayStart.UTC()
-		dayEndUTC := dayEnd.UTC()
+	for i := 0; !startOfDay(fromInLoc, i).After(toDate); i++ {
+		dayStartUTC := startOfDay(fromInLoc, i).UTC()
+		dayEndUTC := startOfDay(fromInLoc, i+1).UTC()
 
 		var segmentCount int
 		var totalActiveSeconds int
 		var firstSeg, lastSeg *model.Segment
 		for _, seg := range segments {
 			segEnd := dayEndUTC
+			if rangeEnd.Before(segEnd) {
+				segEnd = rangeEnd
+			}
 			if seg.End != nil && seg.End.Timestamp.Before(dayEndUTC) {
 				segEnd = seg.End.Timestamp
 			}
-			if seg.Start.Timestamp.After(dayEndUTC) || segEnd.Before(dayStartUTC) || !segEnd.After(seg.Start.Timestamp) {
+			if seg.Start.Timestamp.After(dayEndUTC) || !segEnd.After(dayStartUTC) || !segEnd.After(seg.Start.Timestamp) {
 				continue
 			}
 			segmentCount++

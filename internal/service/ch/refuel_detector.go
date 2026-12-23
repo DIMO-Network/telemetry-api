@@ -15,7 +15,7 @@ const (
 	refuelWindowMinutes         = 5  // window length for fuel rise detection
 	refuelMinRisePercent        = 30 // fuel must rise more than this % (relative) in the window
 	refuelMinFuelEpsilon        = 1e-6
-	refuelMinAbsoluteRisePct    = 20.0 // trough-to-peak must rise at least this much in absolute % to be a real refuel
+	refuelMinAbsoluteRisePct    = 20.0 // trough-to-peak must rise at least this much in absolute % to be a real refuel, unless the caller sets less
 	refuelPeakSearchMaxMin      = 30   // max minutes to search forward from rise window for the peak
 	refuelPeakStabilizationDrop = 1.0  // if fuel drops more than this from current sample to next, consider current sample the peak
 )
@@ -31,7 +31,7 @@ func NewRefuelDetector(conn clickhouse.Conn) *RefuelDetector {
 	return &RefuelDetector{conn: conn}
 }
 
-// DetectSegments finds 5-min windows with >30% fuel rise, then for each rise emits a segment
+// DetectSegments finds 5-min windows with a large enough fuel rise (>30% by default), then for each rise emits a segment
 // from the trough (last low sample before the jump) to the peak (first stable high after).
 // 1 CH query (fuel only).
 func (d *RefuelDetector) DetectSegments(
@@ -42,10 +42,7 @@ func (d *RefuelDetector) DetectSegments(
 ) ([]*model.Segment, error) {
 	rc := resolveBaseConfig(config)
 	minDuration := rc.minDuration
-	minRise := refuelMinRisePercent
-	if config != nil && config.MinIncreasePercent != nil && *config.MinIncreasePercent > 0 {
-		minRise = *config.MinIncreasePercent
-	}
+	minRisePct, minAbsoluteRise := refuelThresholds(config)
 	windowDur := time.Duration(refuelWindowMinutes) * time.Minute
 	fuelFrom := from.Add(-windowDur)
 	fuelTo := to.Add(windowDur)
@@ -71,9 +68,9 @@ func (d *RefuelDetector) DetectSegments(
 		fuelEnd := sampleAtOrBefore(samples, windowEnd)
 		if fuelStart >= refuelMinFuelEpsilon {
 			risePct := (fuelEnd - fuelStart) / fuelStart * 100
-			if risePct > float64(minRise) {
+			if risePct > minRisePct {
 				troughTime, peakTime, absRise := findRefuelTroughAndPeak(samples, t, windowEnd)
-				if !troughTime.IsZero() && !peakTime.IsZero() && peakTime.After(troughTime) && absRise >= refuelMinAbsoluteRisePct {
+				if !troughTime.IsZero() && !peakTime.IsZero() && peakTime.After(troughTime) && absRise >= minAbsoluteRise {
 					if troughTime.Before(from) {
 						troughTime = from
 					}
@@ -96,6 +93,20 @@ func (d *RefuelDetector) DetectSegments(
 // GetMechanismName returns the name of this detection mechanism.
 func (d *RefuelDetector) GetMechanismName() string {
 	return "refuel"
+}
+
+// refuelThresholds returns the rise a refuel must exceed relative to the level before it, and the absolute rise it
+// must reach, both in percent. A smaller minIncreasePercent lowers the absolute rise too, but only when the caller
+// wrote it: the schema fills in a default whenever config is given without it.
+func refuelThresholds(config *model.SegmentConfig) (relative, absolute float64) {
+	relative, absolute = refuelMinRisePercent, refuelMinAbsoluteRisePct
+	if config != nil && config.MinIncreasePercent != nil && *config.MinIncreasePercent > 0 {
+		relative = float64(*config.MinIncreasePercent)
+		if config.MinIncreasePercentIsExplicit {
+			absolute = min(absolute, relative)
+		}
+	}
+	return relative, absolute
 }
 
 // findRefuelTroughAndPeak finds the trough (last low sample at or before riseStart) and

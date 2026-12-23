@@ -151,6 +151,7 @@ func TestQueryLimits_RealQueryPasses(t *testing.T) {
 		q := strings.Replace(tool.Query, mcpserver.SelectionPlaceholder, sel.String(), 1)
 
 		require.Less(t, countTokens(t, q), maxQueryTokens, name)
+		require.NoError(t, sizeError(t, q), name)
 
 		// Both entry points get past the parser (they fail later at execution
 		// or validation, never on the token limit).

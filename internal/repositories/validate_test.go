@@ -97,6 +97,16 @@ func TestValidateSegmentDateRange(t *testing.T) {
 		require.NoError(t, validateSegmentDateRange(from, to))
 	})
 
+	t.Run("32 days up to a midnight that a clock change skips passes", func(t *testing.T) {
+		loc, err := time.LoadLocation("America/Santiago")
+		require.NoError(t, err)
+		from := time.Date(2025, 8, 6, 0, 0, 0, 0, loc)
+		last := startOfDay(time.Date(2025, 9, 7, 12, 0, 0, 0, loc), 0) // starts at 01:00
+		require.Equal(t, 1, last.Hour())
+		require.NoError(t, validateSegmentDateRange(from, last))
+		require.Error(t, validateSegmentDateRange(from, last.Add(2*time.Second)))
+	})
+
 	t.Run("32 days plus 2 seconds fails", func(t *testing.T) {
 		from := to.Add(-32*24*time.Hour - 2*time.Second)
 		require.Error(t, validateSegmentDateRange(from, to))

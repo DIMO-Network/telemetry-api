@@ -52,7 +52,7 @@ func (f *circleCH) GetAggregatedSignals(_ context.Context, _ string, a *model.Ag
 	return out, nil
 }
 
-func signalsClient(t *testing.T, f *circleCH, permissions []string) *client.Client {
+func signalsClient(t *testing.T, f repositories.CHService, permissions []string) *client.Client {
 	t.Helper()
 	veh := common.HexToAddress("0xbA5738a18d83D41847dfFbDC6101d37C69c9B0cF")
 	repo, err := repositories.NewRepository(f, config.Settings{VehicleNFTAddress: veh, ChainID: 137})
@@ -96,4 +96,37 @@ func TestSignalsFilterOnAuthorizedFieldIsQueried(t *testing.T) {
 	c := signalsClient(t, f, []string{tokenclaims.PermissionGetLocationHistory})
 	require.Equal(t, 1, countBuckets(c, 40.001, -75.001))
 	require.Equal(t, 0, countBuckets(c, 10, 10))
+}
+
+// nowhereCH mimics ClickHouse for a vehicle whose stored location is (0, 0), which means it has none.
+type nowhereCH struct{ ch.Service }
+
+func (*nowhereCH) GetLatestSignals(context.Context, string, *model.LatestSignalsArgs) ([]*vss.Signal, error) {
+	return []*vss.Signal{{Data: vss.SignalData{Name: vss.FieldCurrentLocationCoordinates, Timestamp: time.Unix(1700000000, 0).UTC()}}}, nil
+}
+
+func (*nowhereCH) GetAggregatedSignals(_ context.Context, _ string, a *model.AggregatedSignalArgs) ([]*ch.AggSignal, error) {
+	return []*ch.AggSignal{{SignalType: ch.LocType, SignalIndex: 0, Timestamp: time.Unix(1700000000, 0).UTC()}}, nil
+}
+
+// The approximate location of a vehicle without one must stay (0, 0): snapped to a cell center it looks like a real place.
+func TestApproximateLocationKeepsUnknown(t *testing.T) {
+	c := signalsClient(t, &nowhereCH{}, []string{tokenclaims.PermissionGetApproximateLocation})
+	type location struct{ Latitude, Longitude float64 }
+	var latest struct {
+		SignalsLatest struct {
+			CurrentLocationApproximateCoordinates struct{ Value location }
+		}
+	}
+	c.MustPost(`{ signalsLatest(tokenId:7){ currentLocationApproximateCoordinates{ value{ latitude longitude } } } }`, &latest)
+	require.Equal(t, location{}, latest.SignalsLatest.CurrentLocationApproximateCoordinates.Value)
+
+	var series struct {
+		Signals []struct {
+			CurrentLocationApproximateCoordinates location
+		}
+	}
+	c.MustPost(`{ signals(tokenId:7, interval:"24h", from:"2023-11-14T00:00:00Z", to:"2023-11-15T00:00:00Z"){ currentLocationApproximateCoordinates(agg:LAST){ latitude longitude } } }`, &series)
+	require.Len(t, series.Signals, 1)
+	require.Equal(t, location{}, series.Signals[0].CurrentLocationApproximateCoordinates)
 }

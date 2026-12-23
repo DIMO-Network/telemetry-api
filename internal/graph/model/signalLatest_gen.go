@@ -14,234 +14,273 @@ func SignalToLatestSignal(signal *vss.Signal) *LatestSignal {
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "bodyLightsIsAirbagWarningOn":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "bodyLockIsLocked":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "bodyTrunkFrontIsOpen":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "bodyTrunkRearIsOpen":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "cabinDoorRow1DriverSideIsOpen":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "cabinDoorRow1DriverSideWindowIsOpen":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "cabinDoorRow1PassengerSideIsOpen":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "cabinDoorRow1PassengerSideWindowIsOpen":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "cabinDoorRow2DriverSideIsOpen":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "cabinDoorRow2DriverSideWindowIsOpen":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "cabinDoorRow2PassengerSideIsOpen":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "cabinDoorRow2PassengerSideWindowIsOpen":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "cabinSeatRow1DriverSideIsBelted":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "cabinSeatRow1PassengerSideIsBelted":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "cabinSeatRow2DriverSideIsBelted":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "cabinSeatRow2MiddleIsBelted":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "cabinSeatRow2PassengerSideIsBelted":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "cabinSeatRow3DriverSideIsBelted":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "cabinSeatRow3PassengerSideIsBelted":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "chassisAxleRow1WheelLeftSpeed":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "chassisAxleRow1WheelLeftTirePressure":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "chassisAxleRow1WheelRightSpeed":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "chassisAxleRow1WheelRightTirePressure":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "chassisAxleRow2WheelLeftTirePressure":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "chassisAxleRow2WheelRightTirePressure":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "chassisAxleRow3Weight":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "chassisAxleRow4Weight":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "chassisAxleRow5Weight":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "chassisBrakeABSIsWarningOn":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "chassisBrakeCircuit1PressurePrimary":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "chassisBrakeCircuit2PressurePrimary":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "chassisBrakeIsPedalPressed":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "chassisBrakePedalPosition":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "chassisParkingBrakeIsEngaged":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "chassisTireSystemIsWarningOn":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "connectivityCellularIsJammingDetected":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "currentLocationAltitude":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "currentLocationCoordinates":
 		return &LatestSignal{
 			Name:      signal.Data.Name,
 			Timestamp: signal.Data.Timestamp,
+			Units:     SignalUnit(signal.Data.Name),
 			ValueLocation: &Location{
 				Latitude:  signal.Data.ValueLocation.Latitude,
 				Longitude: signal.Data.ValueLocation.Longitude,
@@ -252,466 +291,629 @@ func SignalToLatestSignal(signal *vss.Signal) *LatestSignal {
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "exteriorAirTemperature":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "isIgnitionOn":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "lowVoltageBatteryCurrentVoltage":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "obdBarometricPressure":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "obdCommandedEGR":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "obdCommandedEVAP":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "obdDTCList":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueString: &signal.Data.ValueString,
 		}
 	case "obdDistanceSinceDTCClear":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "obdDistanceWithMIL":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "obdEngineLoad":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "obdEthanolPercent":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "obdFuelPressure":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "obdFuelRailPressure":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "obdFuelRate":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "obdFuelTypeName":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueString: &signal.Data.ValueString,
 		}
 	case "obdIntakeTemp":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "obdIsEngineBlocked":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "obdIsPTOActive":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "obdIsPluggedIn":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "obdLongTermFuelTrim1":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "obdLongTermFuelTrim2":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "obdMAP":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "obdMaxMAF":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "obdO2WRSensor1Voltage":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "obdO2WRSensor2Voltage":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "obdOilTemperature":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "obdRunTime":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "obdShortTermFuelTrim1":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "obdStatusDTCCount":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "obdThrottlePosition":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "obdWarmupsSinceDTCClear":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "powertrainCombustionEngineDieselExhaustFluidCapacity":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "powertrainCombustionEngineDieselExhaustFluidLevel":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "powertrainCombustionEngineECT":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "powertrainCombustionEngineEOP":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "powertrainCombustionEngineEOT":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "powertrainCombustionEngineEngineOilLevel":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueString: &signal.Data.ValueString,
 		}
 	case "powertrainCombustionEngineEngineOilRelativeLevel":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "powertrainCombustionEngineMAF":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "powertrainCombustionEngineSpeed":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "powertrainCombustionEngineTPS":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "powertrainCombustionEngineTorque":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "powertrainCombustionEngineTorquePercent":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "powertrainFuelSystemAbsoluteLevel":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "powertrainFuelSystemAccumulatedConsumption":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "powertrainFuelSystemRelativeLevel":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "powertrainFuelSystemSupportedFuelTypes":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueString: &signal.Data.ValueString,
 		}
 	case "powertrainRange":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "powertrainTractionBatteryChargingAddedEnergy":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "powertrainTractionBatteryChargingChargeCurrentAC":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "powertrainTractionBatteryChargingChargeLimit":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "powertrainTractionBatteryChargingChargeVoltageUnknownType":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "powertrainTractionBatteryChargingIsCharging":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "powertrainTractionBatteryChargingIsChargingCableConnected":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "powertrainTractionBatteryChargingPower":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "powertrainTractionBatteryCurrentPower":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "powertrainTractionBatteryCurrentVoltage":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "powertrainTractionBatteryGrossCapacity":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "powertrainTractionBatteryRange":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "powertrainTractionBatteryStateOfChargeCurrent":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "powertrainTractionBatteryStateOfChargeCurrentEnergy":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "powertrainTractionBatteryStateOfHealth":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "powertrainTractionBatteryTemperatureAverage":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "powertrainTransmissionActualGear":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "powertrainTransmissionActualGearRatio":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "powertrainTransmissionCurrentGear":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "powertrainTransmissionIsClutchSwitchOperated":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "powertrainTransmissionRetarderActualTorque":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "powertrainTransmissionRetarderTorqueMode":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueString: &signal.Data.ValueString,
 		}
 	case "powertrainTransmissionSelectedGear":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "powertrainTransmissionTemperature":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "powertrainTransmissionTravelledDistance":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "powertrainType":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueString: &signal.Data.ValueString,
 		}
 	case "serviceDistanceToService":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "serviceTimeToService":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	case "speed":
 		return &LatestSignal{
 			Name:        signal.Data.Name,
 			Timestamp:   signal.Data.Timestamp,
+			Units:       SignalUnit(signal.Data.Name),
 			ValueNumber: &signal.Data.ValueNumber,
 		}
 	}
 	return nil
+}
+
+// SignalUnits maps signal JSON names to the unit of their values, spelled as in the schema's field descriptions.
+// Signals without a unit are absent.
+var SignalUnits = map[string]string{
+	"angularVelocityYaw":                                        "degrees/s",
+	"chassisAxleRow1WheelLeftSpeed":                             "km/h",
+	"chassisAxleRow1WheelLeftTirePressure":                      "kPa",
+	"chassisAxleRow1WheelRightSpeed":                            "km/h",
+	"chassisAxleRow1WheelRightTirePressure":                     "kPa",
+	"chassisAxleRow2WheelLeftTirePressure":                      "kPa",
+	"chassisAxleRow2WheelRightTirePressure":                     "kPa",
+	"chassisAxleRow3Weight":                                     "kg",
+	"chassisAxleRow4Weight":                                     "kg",
+	"chassisAxleRow5Weight":                                     "kg",
+	"chassisBrakeCircuit1PressurePrimary":                       "kPa",
+	"chassisBrakeCircuit2PressurePrimary":                       "kPa",
+	"chassisBrakePedalPosition":                                 "percent",
+	"currentLocationAltitude":                                   "m",
+	"currentLocationHeading":                                    "degrees",
+	"exteriorAirTemperature":                                    "celsius",
+	"lowVoltageBatteryCurrentVoltage":                           "V",
+	"obdBarometricPressure":                                     "kPa",
+	"obdCommandedEGR":                                           "percent",
+	"obdCommandedEVAP":                                          "percent",
+	"obdDistanceSinceDTCClear":                                  "km",
+	"obdDistanceWithMIL":                                        "km",
+	"obdEngineLoad":                                             "percent",
+	"obdEthanolPercent":                                         "percent",
+	"obdFuelPressure":                                           "kPa",
+	"obdFuelRailPressure":                                       "kPa",
+	"obdFuelRate":                                               "l/h",
+	"obdIntakeTemp":                                             "celsius",
+	"obdLongTermFuelTrim1":                                      "percent",
+	"obdLongTermFuelTrim2":                                      "percent",
+	"obdMAP":                                                    "kPa",
+	"obdMaxMAF":                                                 "g/s",
+	"obdO2WRSensor1Voltage":                                     "V",
+	"obdO2WRSensor2Voltage":                                     "V",
+	"obdOilTemperature":                                         "celsius",
+	"obdRunTime":                                                "s",
+	"obdShortTermFuelTrim1":                                     "percent",
+	"obdThrottlePosition":                                       "percent",
+	"powertrainCombustionEngineDieselExhaustFluidCapacity":      "l",
+	"powertrainCombustionEngineDieselExhaustFluidLevel":         "percent",
+	"powertrainCombustionEngineECT":                             "celsius",
+	"powertrainCombustionEngineEOP":                             "kPa",
+	"powertrainCombustionEngineEOT":                             "celsius",
+	"powertrainCombustionEngineEngineOilRelativeLevel":          "percent",
+	"powertrainCombustionEngineMAF":                             "g/s",
+	"powertrainCombustionEngineSpeed":                           "rpm",
+	"powertrainCombustionEngineTPS":                             "percent",
+	"powertrainCombustionEngineTorque":                          "Nm",
+	"powertrainCombustionEngineTorquePercent":                   "percent",
+	"powertrainFuelSystemAbsoluteLevel":                         "l",
+	"powertrainFuelSystemAccumulatedConsumption":                "l",
+	"powertrainFuelSystemRelativeLevel":                         "percent",
+	"powertrainRange":                                           "km",
+	"powertrainTractionBatteryChargingAddedEnergy":              "kWh",
+	"powertrainTractionBatteryChargingChargeCurrentAC":          "A",
+	"powertrainTractionBatteryChargingChargeLimit":              "percent",
+	"powertrainTractionBatteryChargingChargeVoltageUnknownType": "V",
+	"powertrainTractionBatteryChargingPower":                    "kW",
+	"powertrainTractionBatteryCurrentPower":                     "W",
+	"powertrainTractionBatteryCurrentVoltage":                   "V",
+	"powertrainTractionBatteryGrossCapacity":                    "kWh",
+	"powertrainTractionBatteryRange":                            "km",
+	"powertrainTractionBatteryStateOfChargeCurrent":             "percent",
+	"powertrainTractionBatteryStateOfChargeCurrentEnergy":       "kWh",
+	"powertrainTractionBatteryStateOfHealth":                    "percent",
+	"powertrainTractionBatteryTemperatureAverage":               "celsius",
+	"powertrainTransmissionRetarderActualTorque":                "percent",
+	"powertrainTransmissionTemperature":                         "celsius",
+	"powertrainTransmissionTravelledDistance":                   "km",
+	"serviceDistanceToService":                                  "km",
+	"serviceTimeToService":                                      "s",
+	"speed":                                                     "km/h",
+}
+
+// SignalUnit returns the unit of the named signal's values, or nil if it has none.
+func SignalUnit(name string) *string {
+	unit, ok := SignalUnits[name]
+	if !ok {
+		return nil
+	}
+	return &unit
 }
 
 // SignalPrivileges maps signal JSON names to their required privilege names.

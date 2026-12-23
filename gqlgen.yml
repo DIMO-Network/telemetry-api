@@ -86,6 +86,11 @@ models:
   SignalAggregations:
     model:
       - github.com/DIMO-Network/telemetry-api/internal/graph/model.SignalAggregations
+  SegmentConfig:
+    extraFields:
+      MinIncreasePercentIsExplicit:
+        type: bool
+        description: "Set by the resolver: the caller wrote minIncreasePercent, rather than getting the schema default. Not part of the GraphQL schema."
   Address:
     model:
       - github.com/DIMO-Network/telemetry-api/internal/graph/model.Address

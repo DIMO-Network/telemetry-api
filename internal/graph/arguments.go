@@ -152,3 +152,11 @@ func isSignal(field graphql.CollectedField) bool {
 func hasAggregations(field graphql.CollectedField) bool {
 	return field.Definition.Directives.ForName("hasAggregation") != nil
 }
+
+// hasConfigField reports whether the caller gave the field a value in the config argument. The generated input type
+// cannot tell, because defaults from the schema are filled in before the resolver runs.
+func hasConfigField(ctx context.Context, name string) bool {
+	args := graphql.GetFieldContext(ctx).Field.ArgumentMap(graphql.GetOperationContext(ctx).Variables)
+	config, _ := args["config"].(map[string]any)
+	return config[name] != nil
+}

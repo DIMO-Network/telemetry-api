@@ -119,6 +119,8 @@ type LatestSignal struct {
 	ValueString *string `json:"valueString,omitempty"`
 	// Present for location-type signals.
 	ValueLocation *Location `json:"valueLocation,omitempty"`
+	// Units of the value, e.g. km/h, l, kPa or percent. Null for signals without a unit, such as flags, counts and text.
+	Units *string `json:"units,omitempty"`
 }
 
 type Location struct {
@@ -165,8 +167,14 @@ type SegmentConfig struct {
 	// [idling only] Upper bound for idle RPM. Windows with max(RPM) <= this are considered idle.
 	// Default: 1000, Min: 300, Max: 3000
 	MaxIdleRpm *int `json:"maxIdleRpm,omitempty"`
-	// [refuel and recharge only] Minimum percent increase within a window to consider it a level-increase window.
+	// [refuel and recharge only] Minimum increase in the level, Min: 1, Max: 100.
+	// For refuel: percent of the level before the fill, so 50 to 65 is a 30 percent increase. A fill must also add
+	// at least 20 points of tank level, or this many points when you set a value below 20 yourself (the default of 15
+	// does not lower it). Without config, refuel requires a 30 percent increase.
+	// For recharge: points of state of charge, so 50 to 65 is 15. Without config, recharge requires more than 1 point.
 	MinIncreasePercent *int `json:"minIncreasePercent,omitempty"`
+	// Set by the resolver: the caller wrote minIncreasePercent, rather than getting the schema default. Not part of the GraphQL schema.
+	MinIncreasePercentIsExplicit bool `json:"-"`
 }
 
 type SegmentEventRequest struct {
@@ -184,6 +192,8 @@ type SignalAggregationValue struct {
 	Name  string  `json:"name"`
 	Agg   string  `json:"agg"`
 	Value float64 `json:"value"`
+	// Units of the value, e.g. km/h, l, kPa or percent. Null for signals without a unit, such as flags and counts.
+	Units *string `json:"units,omitempty"`
 }
 
 type SignalCollection struct {
