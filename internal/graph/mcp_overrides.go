@@ -54,7 +54,7 @@ func OverrideMCPTools(tools []mcpserver.ToolDefinition) ([]mcpserver.ToolDefinit
 }
 
 func overrideSignalsTimeSeries(t *mcpserver.ToolDefinition) {
-	t.Description = "Get aggregated time series for a named list of float or location signals. Pass signalRequests as [{name, agg}] (e.g. [{name:\"speed\",agg:\"AVG\"},{name:\"currentLocationCoordinates\",agg:\"LAST\"}]). Returns buckets of {timestamp, <signal>: <value>, ...}; a signal requested with more than one aggregation comes back once per aggregation as <signal>_<AGG> (e.g. speed_MIN, speed_MAX); location signals yield {latitude, longitude, hdop} values. Signal names come from get_available_signals or get_data_summary. Aggregations for float signals: AVG, MED, MAX, MIN, RAND, FIRST, LAST; for location signals: AVG, RAND, FIRST, LAST."
+	t.Description = "Get aggregated time series for a named list of float or location signals. Pass signalRequests as [{name, agg}] (e.g. [{name:\"speed\",agg:\"AVG\"},{name:\"currentLocationCoordinates\",agg:\"LAST\"}]). Returns buckets of {timestamp, <signal>: <value>, ...}; a signal requested with more than one aggregation comes back once per aggregation as <signal>_<AGG> (e.g. speed_MIN, speed_MAX); location signals yield {latitude, longitude, hdop} values, where 0,0 means unknown. Values are bare numbers whose units are in telemetry_get_schema; powertrainFuelSystemAbsoluteLevel is liters, not percent. Signal names come from get_available_signals or get_data_summary. Aggregations for float signals: AVG, MED, MAX, MIN, RAND, FIRST, LAST; for location signals: AVG, RAND, FIRST, LAST."
 	t.Query = `query($tokenId: Int!, $interval: String!, $from: Time!, $to: Time!, $filter: SignalFilter) { signals(tokenId: $tokenId, interval: $interval, from: $from, to: $to, filter: $filter) { __MCPGEN_SELECTION__ } }`
 	t.SelectionTemplate = fmt.Sprintf(
 		"timestamp{{range $i, $r := .signalRequests}} %s{{if %s}}{{.name}}(agg: {{.agg}}) %s{{else}}{{.name}}(agg: {{.agg}}){{end}}{{end}}",
@@ -70,7 +70,7 @@ func overrideSignalsTimeSeries(t *mcpserver.ToolDefinition) {
 }
 
 func overrideLatestSignals(t *mcpserver.ToolDefinition) {
-	t.Description = "Get the most recent value for a named list of signals. Pass signalNames as an array of strings (e.g. [\"speed\",\"currentLocationCoordinates\"]). Float signals return {timestamp, value}; location signals return {timestamp, value: {latitude, longitude, hdop}}. For string signals use get_signals_snapshot. Signal names come from get_available_signals or get_data_summary."
+	t.Description = "Get the most recent value for a named list of signals. Pass signalNames as an array of strings (e.g. [\"speed\",\"currentLocationCoordinates\"]). Float signals return {timestamp, value}; location signals return {timestamp, value: {latitude, longitude, hdop}}, where 0,0 means unknown. Values are bare numbers whose units are in telemetry_get_schema; powertrainFuelSystemAbsoluteLevel is liters, not percent. Readings can be of different ages: check each timestamp. For string signals use get_signals_snapshot. Signal names come from get_available_signals or get_data_summary."
 	t.Query = `query($tokenId: Int!, $filter: SignalFilter) { signalsLatest(tokenId: $tokenId, filter: $filter) { __MCPGEN_SELECTION__ } }`
 	t.SelectionTemplate = fmt.Sprintf(
 		"lastSeen{{range .signalNames}} {{if %s}}{{.}} {timestamp value %s}{{else}}{{.}} {timestamp value}{{end}}{{end}}",

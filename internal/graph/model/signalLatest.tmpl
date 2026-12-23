@@ -16,12 +16,14 @@ func SignalToLatestSignal(signal *vss.Signal) *LatestSignal {
         return &LatestSignal{
             Name:        signal.Data.Name,
             Timestamp:   signal.Data.Timestamp,
+            Unit:        SignalUnit(signal.Data.Name),
             ValueNumber: &signal.Data.ValueNumber,
         }
         {{- else if eq .GQLType "Location" }}
         return &LatestSignal{
             Name:      signal.Data.Name,
             Timestamp: signal.Data.Timestamp,
+            Unit:      SignalUnit(signal.Data.Name),
             ValueLocation: &Location{
                 Latitude:  signal.Data.ValueLocation.Latitude,
                 Longitude: signal.Data.ValueLocation.Longitude,
@@ -32,12 +34,30 @@ func SignalToLatestSignal(signal *vss.Signal) *LatestSignal {
         return &LatestSignal{
             Name:        signal.Data.Name,
             Timestamp:   signal.Data.Timestamp,
+            Unit:        SignalUnit(signal.Data.Name),
             ValueString: &signal.Data.ValueString,
         }
         {{- end }}
 {{- end }}
     }
     return nil
+}
+
+// SignalUnits maps signal JSON names to the unit of their values, spelled as in the schema's field descriptions.
+// Signals without a unit are absent.
+var SignalUnits = map[string]string{
+{{- range .Signals }}{{ if .Unit }}
+    "{{ .JSONName }}": "{{ .Unit }}",
+{{- end }}{{ end }}
+}
+
+// SignalUnit returns the unit of the named signal's values, or nil if it has none.
+func SignalUnit(name string) *string {
+    unit, ok := SignalUnits[name]
+    if !ok {
+        return nil
+    }
+    return &unit
 }
 
 // SignalPrivileges maps signal JSON names to their required privilege names.

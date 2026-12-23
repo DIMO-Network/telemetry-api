@@ -119,6 +119,8 @@ type LatestSignal struct {
 	ValueString *string `json:"valueString,omitempty"`
 	// Present for location-type signals.
 	ValueLocation *Location `json:"valueLocation,omitempty"`
+	// Unit of the value, e.g. km/h, l, kPa or percent. Null for signals without a unit, such as flags, counts and text.
+	Unit *string `json:"unit,omitempty"`
 }
 
 type Location struct {
@@ -190,6 +192,8 @@ type SignalAggregationValue struct {
 	Name  string  `json:"name"`
 	Agg   string  `json:"agg"`
 	Value float64 `json:"value"`
+	// Unit of the value, e.g. km/h, l, kPa or percent. Null for signals without a unit, such as flags and counts.
+	Unit *string `json:"unit,omitempty"`
 }
 
 type SignalCollection struct {
