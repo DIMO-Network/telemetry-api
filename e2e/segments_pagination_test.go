@@ -17,7 +17,7 @@ import (
 const paginationTokenID = 77001
 
 // TestSegmentsPagination checks, for every mechanism against ClickHouse, that the segments after a cursor are exactly
-// the ones the unpaginated query starts after it, and that following the cursor page by page returns each one once.
+// the ones the unpaginated query starts after it, and that following the cursor until a page is short returns each once.
 func TestSegmentsPagination(t *testing.T) {
 	services := GetTestServices(t)
 	conn, err := services.CH.GetClickHouseAsConn()
@@ -64,6 +64,15 @@ func TestSegmentsPagination(t *testing.T) {
 	for _, start := range []time.Duration{-3 * time.Minute, 5 * time.Hour, 6*time.Hour + 3*time.Second, 11 * time.Hour} {
 		for offset := time.Duration(0); offset < 10*time.Minute; offset += 10 * time.Second {
 			add("powertrainCombustionEngineSpeed", at(start+offset), 800)
+		}
+	}
+	// Idle engine speed while the car moves (e.g. a hybrid) is not idling.
+	for _, start := range []time.Duration{5*time.Hour + 30*time.Minute, 8 * time.Hour, 8*time.Hour + 30*time.Minute} {
+		for offset := time.Duration(0); offset < 10*time.Minute; offset += 10 * time.Second {
+			add("powertrainCombustionEngineSpeed", at(start+offset), 800)
+			if offset%time.Minute == 0 { // too few signals to look like a trip
+				add("speed", at(start+offset), 30)
+			}
 		}
 	}
 	// Refuels: a level that wobbles while it rises.
@@ -116,15 +125,17 @@ func TestSegmentsPagination(t *testing.T) {
 			all := starts(nil, nil)
 			require.Len(t, all, count, "%v", all)
 
-			one := 1
-			paged := []time.Time{}
-			var after *time.Time
-			for page := starts(&one, nil); len(page) > 0; page = starts(&one, after) {
-				paged = append(paged, page...)
-				require.LessOrEqual(t, len(paged), len(all), "segments repeat across pages: %v", paged)
-				after = &page[len(page)-1]
+			for limit := 1; limit <= 3; limit++ {
+				// A page shorter than limit is the last one.
+				page := starts(&limit, nil)
+				paged := page
+				for len(page) == limit {
+					page = starts(&limit, &page[limit-1])
+					paged = append(paged, page...)
+					require.LessOrEqual(t, len(paged), len(all), "segments repeat across pages: %v", paged)
+				}
+				require.Equal(t, all, paged, "limit %d", limit)
 			}
-			require.Equal(t, all, paged)
 
 			for cursor := from; cursor.Before(at(8 * time.Hour)); cursor = cursor.Add(11 * time.Minute) {
 				want := []time.Time{}

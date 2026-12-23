@@ -169,3 +169,54 @@ func TestGetSegmentsAfterIsExclusive(t *testing.T) {
 		})
 	}
 }
+
+// An idling page is short only when there are no more idling segments, however many moving ones are in between.
+func TestGetSegmentsIdlingPageIsFull(t *testing.T) {
+	from := time.Date(2025, 6, 1, 0, 0, 0, 0, time.UTC)
+	// 500 detected segments, of which only these are standing still.
+	still := map[time.Time]bool{}
+	for _, i := range []int{3, 210, 211, 499} {
+		still[from.Add(time.Duration(i)*20*time.Minute)] = true
+	}
+	mocks := setupMocks(t)
+	mocks.CHService.EXPECT().GetSegments(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		DoAndReturn(func(context.Context, string, time.Time, time.Time, model.DetectionMechanism, *model.SegmentConfig) ([]*model.Segment, error) {
+			var out []*model.Segment
+			for i := range 500 {
+				start := from.Add(time.Duration(i) * 20 * time.Minute)
+				out = append(out, testSegment(start, start.Add(10*time.Minute)))
+			}
+			return out, nil
+		}).AnyTimes()
+	summarized := 0
+	mocks.CHService.EXPECT().GetAggregatedSignalsForRanges(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ context.Context, _ string, ranges []ch.TimeRange, globalFrom, globalTo time.Time, floatArgs []model.FloatSignalArgs, _ []model.LocationSignalArgs) ([]*ch.AggSignalForRange, error) {
+			if len(floatArgs) > 1 {
+				summarized += len(ranges)
+			}
+			var out []*ch.AggSignalForRange
+			for i, tr := range ranges {
+				require.False(t, tr.From.Before(globalFrom) || tr.To.After(globalTo))
+				speed := 30.0
+				if still[tr.From] {
+					speed = 0
+				}
+				out = append(out, &ch.AggSignalForRange{SegIndex: i, SignalType: ch.FloatType, SignalIndex: 0, ValueNumber: speed})
+			}
+			return out, nil
+		}).AnyTimes()
+	mocks.CHService.EXPECT().GetEventCountsForRanges(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
+	repo, err := repositories.NewRepository(mocks.CHService, baseSettings)
+	require.NoError(t, err)
+
+	for limit, want := range map[int]int{1: 1, 3: 3, 4: 4, 5: 4} {
+		summarized = 0
+		segments, err := repo.GetSegments(context.Background(), 1, from, from.AddDate(0, 0, 8), model.DetectionMechanismIdling, nil, nil, nil, &limit, nil)
+		require.NoError(t, err)
+		require.Len(t, segments, want, "limit %d", limit)
+		for _, seg := range segments {
+			require.True(t, still[seg.Start.Timestamp])
+		}
+		require.LessOrEqual(t, summarized, limit, "only the page itself gets the full summary")
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math/big"
+	"slices"
 	"sort"
 	"time"
 
@@ -241,8 +242,18 @@ func (r *Repository) GetSegments(ctx context.Context, tokenID int, from, to time
 		chSegments = kept
 	}
 	// Apply limit before building ranges and batch queries so we don't run agg/event-count for segments we'll drop.
+	// Idling segments with speed > 0 must be gone by then, or a page could come back short before the last one.
+	speedFiltered := false
 	if limit != nil && len(chSegments) > *limit {
-		chSegments = chSegments[:*limit]
+		if mechanism == model.DetectionMechanismIdling {
+			chSegments, err = r.firstIdlingSegments(ctx, subject, chSegments, to, *limit)
+			if err != nil {
+				return nil, handleDBError(ctx, err)
+			}
+			speedFiltered = true
+		} else {
+			chSegments = chSegments[:*limit]
+		}
 	}
 
 	// Default signal set is always included; client signalRequests are added on top (deduped by name+agg).
@@ -368,10 +379,49 @@ func (r *Repository) GetSegments(ctx context.Context, tokenID int, from, to time
 	}
 
 	// Idling: exclude segments where speed > 0 (RPM-based detection can include driving segments for EVs/hybrids or bad data).
-	if mechanism == model.DetectionMechanismIdling {
+	if mechanism == model.DetectionMechanismIdling && !speedFiltered {
 		segments = filterIdlingSegmentsBySpeed(segments, 0)
 	}
 	return segments, nil
+}
+
+// firstIdlingSegments returns the first limit segments without speed > 0. It asks ClickHouse for the maximum speed only,
+// in batches, so the full summary is still computed for no more than limit segments.
+func (r *Repository) firstIdlingSegments(ctx context.Context, subject string, segments []*model.Segment, to time.Time, limit int) ([]*model.Segment, error) {
+	floatArgs := []model.FloatSignalArgs{{Name: sigSpeed.Name, Agg: sigSpeed.Agg, Alias: sigSpeed.Name}}
+	idling := make([]*model.Segment, 0, limit)
+	for batch := range slices.Chunk(segments, maxSegmentLimit) {
+		ranges := make([]ch.TimeRange, len(batch))
+		globalTo := batch[0].Start.Timestamp
+		for i, seg := range batch {
+			segTo := to
+			if seg.End != nil {
+				segTo = seg.End.Timestamp
+			}
+			ranges[i] = ch.TimeRange{From: seg.Start.Timestamp, To: segTo}
+			if segTo.After(globalTo) {
+				globalTo = segTo
+			}
+		}
+		maxSpeeds, err := r.chService.GetAggregatedSignalsForRanges(ctx, subject, ranges, ranges[0].From, globalTo, floatArgs, nil)
+		if err != nil {
+			return nil, err
+		}
+		moving := make(map[int]bool, len(maxSpeeds))
+		for _, speed := range maxSpeeds {
+			moving[speed.SegIndex] = speed.ValueNumber > 0
+		}
+		for i, seg := range batch {
+			if moving[i] {
+				continue
+			}
+			idling = append(idling, seg)
+			if len(idling) == limit {
+				return idling, nil
+			}
+		}
+	}
+	return idling, nil
 }
 
 // segmentMaxSpeed returns the MAX speed value from segment signals, or -1 if not found.
