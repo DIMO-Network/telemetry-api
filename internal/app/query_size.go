@@ -11,9 +11,10 @@ import (
 )
 
 // querySizeLimit refuses a document that selects more than maxQuerySelections
-// fields, counting a fragment's fields every time it is used. It runs before
-// validation, so validation and the complexity limit only see documents of a
-// bounded size.
+// fields, counting a fragment's fields every time it is used, or that nests
+// fragments deeper than maxFragmentDepth. It runs before validation, so that
+// validation, the complexity limit and field collection, whose cost grows
+// faster than the query, only see small documents.
 type querySizeLimit struct{}
 
 var _ interface {
@@ -41,67 +42,84 @@ func (querySizeLimit) MutateOperationParameters(_ context.Context, params *graph
 }
 
 func checkQuerySize(doc *ast.QueryDocument) *gqlerror.Error {
-	s := querySizer{fragments: doc.Fragments, sizes: make(map[string]int, len(doc.Fragments))}
-	total := 0
+	s := querySizer{fragments: doc.Fragments, sizes: make(map[string]querySize, len(doc.Fragments))}
+	var total querySize
 	for _, op := range doc.Operations {
-		total = min(total+s.selections(op.SelectionSet), maxQuerySelections+1)
+		total = total.with(s.selections(op.SelectionSet))
 	}
-	// Fragments are validated on their own too, used or not.
+	// Fragments are validated on their own too: unused ones, and each one of
+	// those that share a name.
 	for _, f := range doc.Fragments {
-		total = min(total+s.fragment(f.Name), maxQuerySelections+1)
+		total = total.with(s.selections(f.SelectionSet).inFragment())
 	}
-	if s.cycle != "" {
+	switch {
+	case s.cycle != "":
 		return gqlerror.Errorf("Cannot spread fragment %q within itself.", s.cycle)
-	}
-	if total > maxQuerySelections {
+	case total.depth > maxFragmentDepth:
+		return gqlerror.Errorf("query nests fragments too deeply; the limit is %d levels", maxFragmentDepth)
+	case total.selections > maxQuerySelections:
 		return gqlerror.Errorf("query selects too many fields; the limit is %d, counting a fragment each time it is used", maxQuerySelections)
 	}
 	return nil
 }
 
-// querySizer counts selections with fragments expanded. Each fragment is
-// counted once and its size reused; counts stop at maxQuerySelections+1.
+// querySize is the size of a part of a query with its fragments expanded.
+type querySize struct {
+	selections int // capped at maxQuerySelections+1
+	depth      int // the most fragments, named or inline, inside each other
+}
+
+// with adds a part next to this one.
+func (q querySize) with(part querySize) querySize {
+	return querySize{min(q.selections+part.selections, maxQuerySelections+1), max(q.depth, part.depth)}
+}
+
+// inFragment is the size of a fragment with this content.
+func (q querySize) inFragment() querySize {
+	return querySize{q.selections, q.depth + 1}
+}
+
+// querySizer measures selections. Each fragment is measured once and its size
+// reused.
 type querySizer struct {
 	fragments ast.FragmentDefinitionList
-	sizes     map[string]int
+	sizes     map[string]querySize
 	cycle     string
 }
 
 // measuring marks a fragment whose size is being worked out.
-const measuring = -1
+var measuring = querySize{selections: -1}
 
-func (s *querySizer) selections(set ast.SelectionSet) int {
-	n := 0
+func (s *querySizer) selections(set ast.SelectionSet) querySize {
+	var size querySize
 	for _, sel := range set {
-		n++
+		size = size.with(querySize{selections: 1})
 		switch sel := sel.(type) {
 		case *ast.Field:
-			n += s.selections(sel.SelectionSet)
+			size = size.with(s.selections(sel.SelectionSet))
 		case *ast.InlineFragment:
-			n += s.selections(sel.SelectionSet)
+			size = size.with(s.selections(sel.SelectionSet).inFragment())
 		case *ast.FragmentSpread:
-			n += s.fragment(sel.Name)
+			size = size.with(s.fragment(sel.Name))
 		}
-		n = min(n, maxQuerySelections+1)
 	}
-	return n
+	return size
 }
 
-func (s *querySizer) fragment(name string) int {
-	size, ok := s.sizes[name]
-	if ok {
+func (s *querySizer) fragment(name string) querySize {
+	if size, ok := s.sizes[name]; ok {
 		if size == measuring {
 			s.cycle = name
-			return 0
+			return querySize{}
 		}
 		return size
 	}
 	def := s.fragments.ForName(name)
 	if def == nil {
-		return 0 // Validation reports it.
+		return querySize{} // Validation reports it.
 	}
 	s.sizes[name] = measuring
-	size = s.selections(def.SelectionSet)
+	size := s.selections(def.SelectionSet).inFragment()
 	s.sizes[name] = size
 	return size
 }

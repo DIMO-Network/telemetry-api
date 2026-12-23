@@ -15,9 +15,12 @@ const (
 	// time-series call at 100 location signals) is about 1,300 tokens.
 	maxQueryTokens = 3000
 	// maxQuerySelections bounds the fields a query selects with its fragments
-	// expanded. The standard introspection query, the largest known user of
-	// fragments, stays well under it.
-	maxQuerySelections = 5000
+	// expanded. The longest known query, introspection with every option on,
+	// selects fewer than 500.
+	maxQuerySelections = 1000
+	// maxFragmentDepth bounds fragments inside fragments, with or without
+	// fields between them. Introspection uses 3 levels.
+	maxFragmentDepth = 5
 	// maxValidationErrors is how many validation errors one rule run reports
 	// before it collapses the rest into a single summary error.
 	maxValidationErrors = 20

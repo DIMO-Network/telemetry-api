@@ -13,7 +13,7 @@ import (
 	"github.com/vektah/gqlparser/v2/parser"
 )
 
-func querySize(t *testing.T, query string) error {
+func sizeError(t *testing.T, query string) error {
 	t.Helper()
 	doc, err := parser.ParseQuery(&ast.Source{Input: query})
 	require.NoError(t, err)
@@ -35,22 +35,40 @@ func nestedFragments(levels int, typ, root, leaf string) string {
 }
 
 func TestQuerySize_CountsFragmentsEachTime(t *testing.T) {
-	// 10 uses of a 499-field fragment and the fragment itself: 10*500 + 499.
-	over := "{" + strings.Repeat(" ...f", 10) + " } fragment f on Query {" + strings.Repeat(" __typename", 499) + " }"
-	require.ErrorContains(t, querySize(t, over), "the limit is 5000")
+	// 10 uses of a 99-field fragment and the fragment itself: 10*100 + 99.
+	over := "{" + strings.Repeat(" ...f", 10) + " } fragment f on Query {" + strings.Repeat(" __typename", 99) + " }"
+	require.ErrorContains(t, sizeError(t, over), "the limit is 1000")
 
-	// 9 uses: 9*500 + 499 = 4999.
-	require.NoError(t, querySize(t, strings.Replace(over, " ...f", "", 1)))
+	// 9 uses: 9*100 + 99 = 999.
+	require.NoError(t, sizeError(t, strings.Replace(over, " ...f", "", 1)))
+}
+
+func TestQuerySize_FragmentDepth(t *testing.T) {
+	inline := func(levels int) string {
+		return "{" + strings.Repeat("... { ", levels) + "__typename" + strings.Repeat(" }", levels) + "}"
+	}
+	require.NoError(t, sizeError(t, inline(5)))
+	require.ErrorContains(t, sizeError(t, inline(6)), "the limit is 5 levels")
+
+	// Fields in between don't reset the count, and named fragments count too.
+	require.ErrorContains(t, sizeError(t, `{ ...a } fragment a on Query { ... { __schema { ... { types { ...b } } } } }
+		fragment b on __Type { ... { ofType { ... { name } } } }`), "the limit is 5 levels")
 }
 
 // Every request path refuses them, before validation or the complexity limit.
 func TestQuerySize_Refused(t *testing.T) {
-	const tooMany = "query selects too many fields"
+	const (
+		tooMany = "query selects too many fields"
+		tooDeep = "query nests fragments too deeply"
+	)
 	for name, tc := range map[string]struct{ query, want string }{
-		"introspection": {nestedFragments(60, "__Type", "{ __schema { types { ...f0 } } }", "name"), tooMany},
-		"type":          {nestedFragments(60, "__Type", `{ __type(name: "Query") { ...f0 } }`, "name"), tooMany},
-		"root":          {nestedFragments(60, "Query", "{ ...f0 }", "__typename"), tooMany},
-		"unused":        {nestedFragments(60, "Query", "{ __typename }", "__schema { queryType { name } }"), tooMany},
+		"introspection": {nestedFragments(60, "__Type", "{ __schema { types { ...f0 } } }", "name"), tooDeep},
+		"type":          {nestedFragments(60, "__Type", `{ __type(name: "Query") { ...f0 } }`, "name"), tooDeep},
+		"root":          {nestedFragments(60, "Query", "{ ...f0 }", "__typename"), tooDeep},
+		"unused":        {nestedFragments(60, "Query", "{ __typename }", "__schema { queryType { name } }"), tooDeep},
+		"wide":          {"{ __schema { queryType {" + strings.Repeat(" name", 1000) + "} } }", tooMany},
+		"deep":          {"{ __schema {" + strings.Repeat("... {", 60) + "queryType { name }" + strings.Repeat("}", 60) + "} }", tooDeep},
+		"same name":     {"{ __typename } fragment f on Query { __typename } fragment f on Query {" + strings.Repeat("... {", 60) + "__typename" + strings.Repeat("}", 60) + "}", tooDeep},
 		"cycle":         {"{ ...a } fragment a on Query { ...b } fragment b on Query { ...a ...b }", "within itself"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -66,5 +84,5 @@ func TestQuerySize_Refused(t *testing.T) {
 }
 
 func TestQuerySize_IntrospectionPasses(t *testing.T) {
-	require.NoError(t, querySize(t, introspection.Query))
+	require.NoError(t, sizeError(t, introspection.Query))
 }

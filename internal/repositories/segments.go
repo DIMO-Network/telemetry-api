@@ -29,7 +29,11 @@ const (
 // location, so a dailyActivity range that contains a 25-hour day is not rejected for the extra hour.
 // Used by both segments and dailyActivity.
 func validateSegmentDateRange(from, to time.Time) error {
-	if to.After(from.AddDate(0, 0, maxDateRangeDays).Add(time.Second)) {
+	latest := from.AddDate(0, 0, maxDateRangeDays)
+	if from.Equal(startOfDay(from, 0)) {
+		latest = startOfDay(from, maxDateRangeDays) // a clock change can skip that day's midnight
+	}
+	if to.After(latest.Add(time.Second)) {
 		return fmt.Errorf("date range exceeds maximum of %d days", maxDateRangeDays)
 	}
 	return nil
