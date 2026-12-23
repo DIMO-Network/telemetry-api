@@ -110,3 +110,62 @@ func TestGetDailyActivityAcrossClockChange(t *testing.T) {
 		})
 	}
 }
+
+// Detectors look back before the range and clip a segment that began earlier to the start of the range.
+func TestGetSegmentsAfterIsExclusive(t *testing.T) {
+	from := time.Date(2025, 6, 1, 0, 0, 0, 0, time.UTC)
+	to := from.AddDate(0, 0, 7)
+	trips := []time.Time{from.Add(-5 * time.Minute), from.Add(30 * time.Hour), from.Add(30*time.Hour + 40*time.Minute), from.Add(60 * time.Hour)}
+	const tripLength = 30 * time.Minute
+
+	mechanisms := []model.DetectionMechanism{
+		model.DetectionMechanismFrequencyAnalysis,
+		model.DetectionMechanismChangePointDetection,
+		model.DetectionMechanismIdling,
+		model.DetectionMechanismRefuel,
+		model.DetectionMechanismRecharge,
+	}
+	for _, mechanism := range mechanisms {
+		t.Run(mechanism.String(), func(t *testing.T) {
+			mocks := setupMocks(t)
+			mocks.CHService.EXPECT().GetSegments(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), mechanism, gomock.Any()).
+				DoAndReturn(func(_ context.Context, _ string, from, to time.Time, _ model.DetectionMechanism, _ *model.SegmentConfig) ([]*model.Segment, error) {
+					var out []*model.Segment
+					for _, start := range trips {
+						end := start.Add(tripLength)
+						if !end.After(from) {
+							continue
+						}
+						if start.Before(from) {
+							start = from
+						}
+						out = append(out, testSegment(start, end))
+					}
+					return out, nil
+				}).AnyTimes()
+			mocks.CHService.EXPECT().GetAggregatedSignalsForRanges(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
+			mocks.CHService.EXPECT().GetEventCountsForRanges(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
+			repo, err := repositories.NewRepository(mocks.CHService, baseSettings)
+			require.NoError(t, err)
+
+			starts := func(after *time.Time) []time.Time {
+				segments, err := repo.GetSegments(context.Background(), 1, from, to, mechanism, nil, nil, nil, nil, after)
+				require.NoError(t, err)
+				out := []time.Time{}
+				for _, seg := range segments {
+					out = append(out, seg.Start.Timestamp)
+				}
+				return out
+			}
+			all := starts(nil)
+			require.Equal(t, []time.Time{from, trips[1], trips[2], trips[3]}, all)
+			for i, cursor := range all {
+				require.Equal(t, all[i+1:], starts(&cursor), "cursor at segment %d", i)
+				midTrip := cursor.Add(10 * time.Minute)
+				require.Equal(t, all[i+1:], starts(&midTrip), "cursor inside segment %d", i)
+				justBefore := cursor.Add(-time.Second)
+				require.Equal(t, all[i:], starts(&justBefore), "cursor just before segment %d", i)
+			}
+		})
+	}
+}

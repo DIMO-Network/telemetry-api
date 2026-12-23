@@ -18,6 +18,9 @@ import (
 const (
 	maxDateRangeDays = 32
 	maxSegmentLimit  = 200
+	// cursorLookback is how far before a pagination cursor detection starts, so that a segment running through the
+	// cursor is found to begin before it: the largest maxGapSeconds plus one activity window.
+	cursorLookback = 61 * time.Minute
 )
 
 // validateSegmentDateRange returns an error if the range from-to exceeds maxDateRangeDays + 1 second.
@@ -197,7 +200,7 @@ func sortSegmentSignals(signals []*model.SignalAggregationValue) {
 
 // GetSegments returns segments detected using the specified mechanism in the time range.
 // Pagination: pass after (exclusive cursor = startTime of last segment from previous page) and limit (default 100, max 200).
-// Segments are ordered by startTime ascending. When after is set, only segments with startTime > after are requested from CH.
+// Segments are ordered by startTime ascending. When after is set, only segments with startTime > after are returned.
 // If to is in the future (e.g. client sent end-of-day in user TZ), it is capped to now so the query succeeds.
 func (r *Repository) GetSegments(ctx context.Context, tokenID int, from, to time.Time, mechanism model.DetectionMechanism, config *model.SegmentConfig, signalRequests []*model.SegmentSignalRequest, eventRequests []*model.SegmentEventRequest, limit *int, after *time.Time) ([]*model.Segment, error) {
 	if now := time.Now(); to.After(now) {
@@ -212,10 +215,12 @@ func (r *Repository) GetSegments(ctx context.Context, tokenID int, from, to time
 	if err := validateSegmentLimit(limit); err != nil {
 		return nil, errorhandler.NewBadRequestError(ctx, err)
 	}
-	// Cursor: only request segments with startTime > after so CH returns fewer rows
-	if after != nil && after.Before(to) {
-		cursorFrom := (*after).Add(time.Nanosecond) // exclusive: first segment start > after
-		if cursorFrom.After(from) {
+	// Cursor: skip most of the data before it so CH returns fewer rows. Detection must not start at the cursor itself:
+	// detectors clip a segment that began earlier to the start of the range, which would then look like a new one.
+	// Refuel and recharge anchor a segment on readings that can be any time before it, so they keep the whole range;
+	// each reads only one or two signals.
+	if after != nil && after.Before(to) && mechanism != model.DetectionMechanismRefuel && mechanism != model.DetectionMechanismRecharge {
+		if cursorFrom := after.Add(-cursorLookback); cursorFrom.After(from) {
 			from = cursorFrom
 		}
 	}
@@ -225,8 +230,7 @@ func (r *Repository) GetSegments(ctx context.Context, tokenID int, from, to time
 	if err != nil {
 		return nil, handleDBError(ctx, err)
 	}
-	// The ClickHouse bound is truncated to microseconds, so a segment starting exactly at `after` can come back;
-	// enforce the exclusive cursor here.
+	// Enforce the exclusive cursor.
 	if after != nil {
 		kept := chSegments[:0]
 		for _, seg := range chSegments {
