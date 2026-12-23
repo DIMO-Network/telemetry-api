@@ -21,6 +21,9 @@ func (r *queryResolver) Segments(ctx context.Context, tokenID int, from time.Tim
 	if err := checkSegmentEventRequests(ctx, eventRequests, permissions); err != nil {
 		return nil, err
 	}
+	if config != nil {
+		config.MinIncreasePercentIsExplicit = hasConfigField(ctx, "minIncreasePercent")
+	}
 	segments, err := r.BaseRepo.GetSegments(ctx, tokenID, from, to, mechanism, config, signalRequests, eventRequests, limit, after)
 	if err != nil {
 		return nil, err

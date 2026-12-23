@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DIMO-Network/telemetry-api/internal/graph/model"
 	"github.com/stretchr/testify/require"
 )
 
@@ -107,4 +108,29 @@ func TestRefuelMergeTimeRanges(t *testing.T) {
 		merged := mergeTimeRanges(ranges, 0, 240, base, min(30), nil)
 		require.Empty(t, merged)
 	})
+}
+
+func TestRefuelThresholds(t *testing.T) {
+	config := func(minIncrease int, explicit bool) *model.SegmentConfig {
+		return &model.SegmentConfig{MinIncreasePercent: &minIncrease, MinIncreasePercentIsExplicit: explicit}
+	}
+	tests := []struct {
+		name               string
+		config             *model.SegmentConfig
+		relative, absolute float64
+	}{
+		{"no config", nil, 30, 20},
+		{"config without the field", &model.SegmentConfig{}, 30, 20},
+		{"schema default", config(15, false), 15, 20},
+		{"smaller value from the caller", config(10, true), 10, 10},
+		{"the default's value from the caller", config(15, true), 15, 15},
+		{"larger value from the caller", config(50, true), 50, 20},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			relative, absolute := refuelThresholds(tt.config)
+			require.Equal(t, tt.relative, relative)
+			require.Equal(t, tt.absolute, absolute)
+		})
+	}
 }

@@ -164,7 +164,11 @@ input SegmentConfig {
   maxIdleRpm: Int = 1000
 
   """
-  [refuel and recharge only] Minimum percent increase within a window to consider it a level-increase window.
+  [refuel and recharge only] Minimum increase in the level, Min: 1, Max: 100.
+  For refuel: percent of the level before the fill, so 50 to 65 is a 30 percent increase. A fill must also add
+  at least 20 points of tank level, or this many points when you set a value below 20 yourself (the default of 15
+  does not lower it). Without config, refuel requires a 30 percent increase.
+  For recharge: points of state of charge, so 50 to 65 is 15. Without config, recharge requires more than 1 point.
   """
   minIncreasePercent: Int = 15
 }

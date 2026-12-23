@@ -52,7 +52,7 @@ func (f *circleCH) GetAggregatedSignals(_ context.Context, _ string, a *model.Ag
 	return out, nil
 }
 
-func signalsClient(t *testing.T, f *circleCH, permissions []string) *client.Client {
+func signalsClient(t *testing.T, f repositories.CHService, permissions []string) *client.Client {
 	t.Helper()
 	veh := common.HexToAddress("0xbA5738a18d83D41847dfFbDC6101d37C69c9B0cF")
 	repo, err := repositories.NewRepository(f, config.Settings{VehicleNFTAddress: veh, ChainID: 137})
