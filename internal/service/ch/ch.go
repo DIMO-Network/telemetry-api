@@ -364,12 +364,6 @@ func (s *Service) GetSignalSummaries(ctx context.Context, subject string, filter
 	return signalSummaries, nil
 }
 
-// EventCount is the count of events by name in a time range.
-type EventCount struct {
-	Name  string
-	Count int
-}
-
 // EventCountForRange is event count by name for one segment index (from GetEventCountsForRanges).
 type EventCountForRange struct {
 	SegIndex int
@@ -467,31 +461,6 @@ func (s *Service) overEventCap(budget *opbudget.Budget, eventsSoFar int) bool {
 		n = budget.AddEvents(1)
 	}
 	return n > int64(s.maxEvents)
-}
-
-// GetEventCounts returns event counts by name in the given time range.
-// If eventNames is nil or empty, all event names in the range are returned; otherwise only requested names (missing names get count 0 in the caller).
-func (s *Service) GetEventCounts(ctx context.Context, subject string, from, to time.Time, eventNames []string) ([]*EventCount, error) {
-	stmt, args := getEventCountsQuery(subject, from, to, eventNames)
-	rows, err := s.conn.Query(ctx, stmt, args...)
-	if err != nil {
-		return nil, fmt.Errorf("failed querying clickhouse for event counts: %w", err)
-	}
-	var result []*EventCount
-	for rows.Next() {
-		var name string
-		var count uint64 // ClickHouse count(*) is UInt64
-		if err := rows.Scan(&name, &count); err != nil {
-			_ = rows.Close()
-			return nil, fmt.Errorf("failed scanning event count row: %w", err)
-		}
-		result = append(result, &EventCount{Name: name, Count: int(count)})
-	}
-	_ = rows.Close()
-	if rows.Err() != nil {
-		return nil, fmt.Errorf("clickhouse event count row error: %w", rows.Err())
-	}
-	return result, nil
 }
 
 // GetEventCountsForRanges returns event counts by name per segment index for multiple time ranges in one query.

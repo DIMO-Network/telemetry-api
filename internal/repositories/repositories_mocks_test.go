@@ -104,21 +104,6 @@ func (mr *MockCHServiceMockRecorder) GetAvailableSignals(ctx, subject, filter an
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAvailableSignals", reflect.TypeOf((*MockCHService)(nil).GetAvailableSignals), ctx, subject, filter)
 }
 
-// GetEventCounts mocks base method.
-func (m *MockCHService) GetEventCounts(ctx context.Context, subject string, from, to time.Time, eventNames []string) ([]*ch.EventCount, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetEventCounts", ctx, subject, from, to, eventNames)
-	ret0, _ := ret[0].([]*ch.EventCount)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// GetEventCounts indicates an expected call of GetEventCounts.
-func (mr *MockCHServiceMockRecorder) GetEventCounts(ctx, subject, from, to, eventNames any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetEventCounts", reflect.TypeOf((*MockCHService)(nil).GetEventCounts), ctx, subject, from, to, eventNames)
-}
-
 // GetEventCountsForRanges mocks base method.
 func (m *MockCHService) GetEventCountsForRanges(ctx context.Context, subject string, ranges []ch.TimeRange, eventNames []string) ([]*ch.EventCountForRange, error) {
 	m.ctrl.T.Helper()

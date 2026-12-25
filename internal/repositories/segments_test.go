@@ -24,14 +24,13 @@ func testSegment(start, end time.Time) *model.Segment {
 }
 
 // setupDailyActivity returns a repository whose detector finds segments and whose summaries are all empty.
+// It requires exactly two summary queries of each kind, one for the segments and one for the days, however many there are.
 func setupDailyActivity(t *testing.T, segments ...*model.Segment) *repositories.Repository {
 	t.Helper()
 	mocks := setupMocks(t)
 	mocks.CHService.EXPECT().GetSegments(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(segments, nil)
-	mocks.CHService.EXPECT().GetAggregatedSignalsForRanges(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
-	mocks.CHService.EXPECT().GetEventCountsForRanges(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return([]*ch.EventCountForRange{}, nil).AnyTimes()
-	mocks.CHService.EXPECT().GetAggregatedSignals(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
-	mocks.CHService.EXPECT().GetEventCounts(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
+	mocks.CHService.EXPECT().GetAggregatedSignalsForRanges(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil, nil).Times(2)
+	mocks.CHService.EXPECT().GetEventCountsForRanges(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return([]*ch.EventCountForRange{}, nil).Times(2)
 	repo, err := repositories.NewRepository(mocks.CHService, baseSettings)
 	require.NoError(t, err)
 	return repo
